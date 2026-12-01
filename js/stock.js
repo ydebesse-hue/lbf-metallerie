@@ -222,6 +222,10 @@ const Stock = (() => {
   let _synTab          = 'profils';
   let _synProfilsTous  = false;
   let _synTolesTous    = false;
+  let _synSortiesDebut = null;   // 'YYYY-MM-DD' — borne basse période sorties tôles
+  let _synSortiesFin   = null;   // 'YYYY-MM-DD' — borne haute (incluse)
+  let _synSortiesCache = null;   // Array|null — lignes historique SORTIE chargées pour la période
+  let _synSortiesChargement = false;
   let _bilanChantier   = '';
   let _bilanSort       = { col: 'chantier', dir: 'asc' };
   let _bilanFiltreSet  = new Set(); // empty = tous visibles
@@ -1535,6 +1539,24 @@ const Stock = (() => {
      SYNTHÈSE
      ────────────────────────────────────────────────────────────── */
 
+  async function _chargerSortiesToles() {
+    if (!_synSortiesDebut || !_synSortiesFin) return;
+    _synSortiesChargement = true;
+    try {
+      const finExclusive = new Date(_synSortiesFin + 'T00:00:00');
+      finExclusive.setDate(finExclusive.getDate() + 1);
+      const rows = await window.SB.lireSortiesToles(_synSortiesDebut, finExclusive.toISOString().slice(0, 10));
+      _synSortiesCache = rows || [];
+    } catch(e) {
+      console.error('[Stock] Erreur chargement sorties tôles :', e);
+      _synSortiesCache = [];
+      _notif('Impossible de charger les sorties', 'erreur');
+    } finally {
+      _synSortiesChargement = false;
+      if (_synTab === 'sorties') _rendreSynthese();
+    }
+  }
+
   function _rendreSynthese() {
     const zone = document.getElementById('zone-synthese');
     if (!zone || !_data) return;
@@ -2330,6 +2352,80 @@ const Stock = (() => {
         </div>`;
     };
 
+    // ── Contenu sous-onglet Sorties tôles ──────────────────────────
+    const _contenuSorties = () => {
+      const today = new Date();
+      const premierDuMois = new Date(today.getFullYear(), today.getMonth(), 1);
+      if (!_synSortiesDebut) _synSortiesDebut = premierDuMois.toISOString().slice(0, 10);
+      if (!_synSortiesFin)   _synSortiesFin   = today.toISOString().slice(0, 10);
+
+      const toolbarHtml = `
+        <div class="syn-card" style="padding:10px 12px;margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <label style="font-size:12px;color:#555">Du <input type="date" id="syn-sorties-debut" value="${_e(_synSortiesDebut)}" class="sel-filtre" style="width:140px"></label>
+          <label style="font-size:12px;color:#555">au <input type="date" id="syn-sorties-fin" value="${_e(_synSortiesFin)}" class="sel-filtre" style="width:140px"></label>
+          <button class="btn-action btn-gris" data-syn-action="rechercher-sorties">🔍 Rechercher</button>
+          <span class="syn-scope-btn" data-syn-action="print-syn-sorties" title="Imprimer les sorties de la période">📄 PDF</span>
+        </div>`;
+
+      if (_synSortiesCache === null || _synSortiesChargement) {
+        if (_synSortiesCache === null && !_synSortiesChargement) _chargerSortiesToles();
+        return toolbarHtml + `<div class="syn-card" style="padding:24px;text-align:center;color:#aaa;font-style:italic">Chargement des sorties…</div>`;
+      }
+
+      const lignes = _synSortiesCache.map(l => {
+        const tole = barres.find(b => b.id === l.barre_id) || null;
+        const qte  = Math.abs((l.longueur_avant_m || 0) - (l.longueur_apres_m || 0)) || 1;
+        return { ...l, tole, qte };
+      });
+
+      const parChantier = {};
+      lignes.forEach(l => { const ch = l.chantier || '—'; parChantier[ch] = (parChantier[ch] || 0) + l.qte; });
+      const totalQte = lignes.reduce((s, l) => s + l.qte, 0);
+
+      const rowsHtml = lignes.map(l => {
+        const t = l.tole;
+        const typeLabel = t ? (_LABEL_TYPE_TOLE[t.type_tole] || t.type_tole || '') : '';
+        const dim       = t ? `${t.epaisseur_mm} mm · ${t.largeur_mm}×${t.longueur_mm} mm` : '—';
+        return `<tr>
+          <td>${_fmtDate(l.date_operation)}</td>
+          <td>${_e(l.barre_id)}</td>
+          <td>${t ? _badgeTypeTole(t.type_tole) : ''} ${_e(typeLabel)}</td>
+          <td>${_e(dim)}</td>
+          <td class="r">${l.qte}</td>
+          <td>${_e(_labelChantier(l.chantier) || l.chantier || '—')}</td>
+          <td>${_e(l.operateur || '—')}</td>
+        </tr>`;
+      }).join('');
+
+      const totalsParChantierHtml = Object.entries(parChantier)
+        .sort((a, b) => b[1] - a[1])
+        .map(([ch, q]) => `<tr><td>${_e(_labelChantier(ch) || ch)}</td><td class="r">${q}</td></tr>`)
+        .join('');
+
+      return `
+        ${toolbarHtml}
+        <div class="syn-card syn-card-tbl">
+          <div style="padding:7px 12px;background:#f7f7f7;border-bottom:1px solid #e8e8e8;font-size:12px;color:#888">
+            ${lignes.length} sortie${lignes.length !== 1 ? 's' : ''} · ${totalQte} pièce${totalQte !== 1 ? 's' : ''}
+          </div>
+          <table class="syn-table" style="width:100%">
+            <thead><tr>
+              <th>Date</th><th>Référence</th><th>Type</th><th>Dimensions</th>
+              <th class="r">Qté</th><th>Chantier</th><th>Opérateur</th>
+            </tr></thead>
+            <tbody>${rowsHtml || '<tr><td colspan="7" style="color:#aaa;text-align:center;padding:14px">Aucune sortie sur cette période</td></tr>'}</tbody>
+          </table>
+        </div>
+        ${totalsParChantierHtml ? `
+        <div class="syn-card syn-card-tbl" style="margin-top:12px;max-width:360px">
+          <div style="padding:7px 12px;background:#f7f7f7;border-bottom:1px solid #e8e8e8;font-size:12px;font-weight:bold;color:#444">Total par chantier</div>
+          <table class="syn-table" style="width:100%">
+            <tbody>${totalsParChantierHtml}</tbody>
+          </table>
+        </div>` : ''}
+      `;
+    };
+
     // ── Rendu final ───────────────────────────────────────────────
     const adminSyn = Auth.hasRight('can_validate');
     if (_synTab === 'bilan' && !adminSyn) _synTab = 'profils';
@@ -2345,7 +2441,8 @@ const Stock = (() => {
 
     zone.innerHTML = `<div class="syn-page">${
       _synTab === 'bilan'   ? _contenuBilan()   :
-      _synTab === 'profils' ? _contenuProfils() : _contenuToles()
+      _synTab === 'profils' ? _contenuProfils() :
+      _synTab === 'sorties' ? _contenuSorties() : _contenuToles()
     }</div>`;
 
     if (_bilanFiltreSet.size > 0 && _synTab === 'bilan' && !_bilanChantier) _appliquerFiltreChBilan(zone);
@@ -3703,6 +3800,15 @@ ${hasT ? `
           _imprimerSynProfils();
         } else if (action === 'print-syn-toles') {
           _imprimerSynToles();
+        } else if (action === 'rechercher-sorties') {
+          const deb = zsyn.querySelector('#syn-sorties-debut')?.value;
+          const fin = zsyn.querySelector('#syn-sorties-fin')?.value;
+          if (deb) _synSortiesDebut = deb;
+          if (fin) _synSortiesFin   = fin;
+          _synSortiesCache = null;
+          _rendreSynthese();
+        } else if (action === 'print-syn-sorties') {
+          _imprimerSortiesToles();
         } else if (action === 'voir-desig') {
           const desig = el.dataset.synDesig || '';
           _basculerOnglet('profils');
@@ -10178,6 +10284,96 @@ ${hasT ? `
   /* ──────────────────────────────────────────────────────────────
      IMPRESSION / PDF
      ────────────────────────────────────────────────────────────── */
+
+  function _imprimerSortiesToles() {
+    if (!_data) return;
+    const logoUrl = new URL('../assets/Logo_LBF.png', window.location.href).href;
+    const barres  = _data.barres || [];
+
+    const lignes = (_synSortiesCache || []).map(l => {
+      const tole = barres.find(b => b.id === l.barre_id) || null;
+      const qte  = Math.abs((l.longueur_avant_m || 0) - (l.longueur_apres_m || 0)) || 1;
+      return { ...l, tole, qte };
+    });
+
+    const parChantier = {};
+    lignes.forEach(l => { const ch = l.chantier || '—'; parChantier[ch] = (parChantier[ch] || 0) + l.qte; });
+    const totalQte = lignes.reduce((s, l) => s + l.qte, 0);
+
+    const lignesHtml = lignes.map(l => {
+      const t = l.tole;
+      const typeLabel = t ? (_LABEL_TYPE_TOLE[t.type_tole] || t.type_tole || '') : '';
+      const dim       = t ? `${t.epaisseur_mm} mm · ${t.largeur_mm}×${t.longueur_mm} mm` : '—';
+      return `<tr>
+        <td>${_fmtDate(l.date_operation)}</td>
+        <td>${_e(l.barre_id)}</td>
+        <td>${_e(typeLabel)}</td>
+        <td>${_e(dim)}</td>
+        <td>${l.qte}</td>
+        <td>${_e(_labelChantier(l.chantier) || l.chantier || '—')}</td>
+        <td>${_e(l.operateur || '—')}</td>
+      </tr>`;
+    }).join('');
+
+    const totalsHtml = Object.entries(parChantier)
+      .sort((a, b) => b[1] - a[1])
+      .map(([ch, q]) => `<tr><td>${_e(_labelChantier(ch) || ch)}</td><td>${q}</td></tr>`)
+      .join('');
+
+    const dateStr = new Date().toLocaleString('fr-FR', {
+      day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
+    const periodeLabel = `${_fmtDate(_synSortiesDebut)} au ${_fmtDate(_synSortiesFin)}`;
+
+    const html = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Sorties Tôles — Le Bras Frères</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; font-size: 11px; color: #222; padding: 16px; }
+    .entete { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 3px solid #d22323; padding-bottom: 10px; }
+    .entete > div { flex: 1; }
+    .entete > div:nth-child(2) { text-align: center; }
+    .entete .hdr-titre { font-size: 15px; font-weight: bold; color: #222; }
+    .entete .hdr-sous  { font-size: 11px; color: #666; margin-top: 2px; }
+    .entete .meta { font-size: 10px; color: #888; margin-top: 2px; }
+    .entete .edate { font-size: 10px; color: #888; text-align: right; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    th { background: #222; color: white; padding: 5px 6px; text-align: left; font-size: 10px; white-space: nowrap; }
+    td { padding: 4px 6px; border-bottom: 1px solid #e0e0e0; vertical-align: top; }
+    tr:nth-child(even) td { background: #f7f7f7; }
+    .sous-titre { font-size: 12px; font-weight: bold; color: #222; margin: 10px 0 6px; }
+    .totaux table { max-width: 320px; }
+    @page { margin: 1.2cm; }
+    @media print { body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="entete">
+    <div><img src="${logoUrl}" alt="LBF" style="height:36px;object-fit:contain;display:block"></div>
+    <div>
+      <div class="hdr-titre">Stock Métallerie</div>
+      <div class="hdr-sous">Sorties Tôles</div>
+      <div class="meta">Période : ${periodeLabel} · ${lignes.length} sortie${lignes.length !== 1 ? 's' : ''} · ${totalQte} pièce${totalQte !== 1 ? 's' : ''}</div>
+    </div>
+    <div class="edate">Imprimé le<br>${dateStr}</div>
+  </div>
+  <table>
+    <thead><tr><th>Date</th><th>Référence</th><th>Type</th><th>Dimensions</th><th>Qté</th><th>Chantier</th><th>Opérateur</th></tr></thead>
+    <tbody>${lignesHtml || '<tr><td colspan="7" style="text-align:center;padding:12px;color:#aaa">Aucune sortie sur cette période</td></tr>'}</tbody>
+  </table>
+  ${totalsHtml ? `<div class="totaux"><div class="sous-titre">Total par chantier</div><table><tbody>${totalsHtml}</tbody></table></div>` : ''}
+  <script>window.onload = () => { window.print(); };<\/script>
+</body>
+</html>`;
+
+    const w = window.open('', '_blank');
+    if (!w) { _notif('Popup bloquée — autoriser les popups pour ce site', 'erreur'); return; }
+    w.document.write(html);
+    w.document.close();
+  }
 
   function _imprimerSyntheseToles() {
     if (!_data) return;
