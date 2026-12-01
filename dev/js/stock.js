@@ -1539,6 +1539,63 @@ const Stock = (() => {
      SYNTHÈSE
      ────────────────────────────────────────────────────────────── */
 
+  /**
+   * Regroupe des lignes de sorties tôles par chantier (trié alpha), puis par
+   * épaisseur croissante au sein de chaque chantier, avec une ligne de
+   * sous-total (quantité + poids) à la fin de chaque groupe.
+   * @param {Array} lignes — éléments { tole, qte, chantier, operateur, date_operation, barre_id }
+   * @returns {{ rowsHtml: string, totalPoids: number, totalQte: number }}
+   */
+  function _lignesSortiesGroupeesHtml(lignes) {
+    const avecPoids = lignes.map(l => {
+      const t     = l.tole;
+      const poids = t ? (t.poids_unitaire_kg || 0) * l.qte : 0;
+      return { ...l, poids };
+    });
+
+    const parCh = {};
+    avecPoids.forEach(l => {
+      const ch = l.chantier || '—';
+      (parCh[ch] = parCh[ch] || []).push(l);
+    });
+    const chantiers = Object.keys(parCh).sort((a, b) =>
+      (_labelChantier(a) || a).localeCompare(_labelChantier(b) || b, 'fr'));
+
+    let rowsHtml = '';
+    let totalPoidsGen = 0, totalQteGen = 0;
+    chantiers.forEach(ch => {
+      const groupe = [...parCh[ch]].sort((a, b) => (a.tole?.epaisseur_mm || 0) - (b.tole?.epaisseur_mm || 0));
+      let sousPoids = 0, sousQte = 0;
+      groupe.forEach(l => {
+        const t         = l.tole;
+        const typeLabel = t ? (_LABEL_TYPE_TOLE[t.type_tole] || t.type_tole || '') : '';
+        const dim       = t ? `${t.largeur_mm}×${t.longueur_mm} mm` : '—';
+        sousPoids += l.poids;
+        sousQte   += l.qte;
+        rowsHtml += `<tr>
+          <td>${_fmtDate(l.date_operation)}</td>
+          <td>${_e(l.barre_id)}</td>
+          <td>${t ? _badgeTypeTole(t.type_tole) : ''} ${_e(typeLabel)}</td>
+          <td class="r">${t ? _e(String(t.epaisseur_mm)) + ' mm' : '—'}</td>
+          <td>${_e(dim)}</td>
+          <td class="r">${l.qte}</td>
+          <td class="r">${Math.round(l.poids * 10) / 10} kg</td>
+          <td>${_e(_labelChantier(ch) || ch)}</td>
+          <td>${_e(l.operateur || '—')}</td>
+        </tr>`;
+      });
+      rowsHtml += `<tr class="syn-sous-total" style="background:#f0f0f0;font-weight:bold">
+        <td colspan="5">Sous-total — ${_e(_labelChantier(ch) || ch)}</td>
+        <td class="r">${sousQte}</td>
+        <td class="r">${Math.round(sousPoids * 10) / 10} kg</td>
+        <td colspan="2"></td>
+      </tr>`;
+      totalPoidsGen += sousPoids;
+      totalQteGen   += sousQte;
+    });
+    return { rowsHtml, totalPoids: totalPoidsGen, totalQte: totalQteGen };
+  }
+
   async function _chargerSortiesToles() {
     if (!_synSortiesDebut || !_synSortiesFin) return;
     _synSortiesChargement = true;
@@ -2378,51 +2435,22 @@ const Stock = (() => {
         return { ...l, tole, qte };
       });
 
-      const parChantier = {};
-      lignes.forEach(l => { const ch = l.chantier || '—'; parChantier[ch] = (parChantier[ch] || 0) + l.qte; });
-      const totalQte = lignes.reduce((s, l) => s + l.qte, 0);
-
-      const rowsHtml = lignes.map(l => {
-        const t = l.tole;
-        const typeLabel = t ? (_LABEL_TYPE_TOLE[t.type_tole] || t.type_tole || '') : '';
-        const dim       = t ? `${t.epaisseur_mm} mm · ${t.largeur_mm}×${t.longueur_mm} mm` : '—';
-        return `<tr>
-          <td>${_fmtDate(l.date_operation)}</td>
-          <td>${_e(l.barre_id)}</td>
-          <td>${t ? _badgeTypeTole(t.type_tole) : ''} ${_e(typeLabel)}</td>
-          <td>${_e(dim)}</td>
-          <td class="r">${l.qte}</td>
-          <td>${_e(_labelChantier(l.chantier) || l.chantier || '—')}</td>
-          <td>${_e(l.operateur || '—')}</td>
-        </tr>`;
-      }).join('');
-
-      const totalsParChantierHtml = Object.entries(parChantier)
-        .sort((a, b) => b[1] - a[1])
-        .map(([ch, q]) => `<tr><td>${_e(_labelChantier(ch) || ch)}</td><td class="r">${q}</td></tr>`)
-        .join('');
+      const { rowsHtml, totalPoids, totalQte } = _lignesSortiesGroupeesHtml(lignes);
 
       return `
         ${toolbarHtml}
         <div class="syn-card syn-card-tbl">
           <div style="padding:7px 12px;background:#f7f7f7;border-bottom:1px solid #e8e8e8;font-size:12px;color:#888">
-            ${lignes.length} sortie${lignes.length !== 1 ? 's' : ''} · ${totalQte} pièce${totalQte !== 1 ? 's' : ''}
+            ${lignes.length} sortie${lignes.length !== 1 ? 's' : ''} · ${totalQte} pièce${totalQte !== 1 ? 's' : ''} · ${Math.round(totalPoids * 10) / 10} kg
           </div>
           <table class="syn-table" style="width:100%">
             <thead><tr>
-              <th>Date</th><th>Référence</th><th>Type</th><th>Dimensions</th>
-              <th class="r">Qté</th><th>Chantier</th><th>Opérateur</th>
+              <th>Date</th><th>Référence</th><th>Type</th><th class="r">Épaisseur</th><th>Dimensions</th>
+              <th class="r">Qté</th><th class="r">Poids</th><th>Chantier</th><th>Opérateur</th>
             </tr></thead>
-            <tbody>${rowsHtml || '<tr><td colspan="7" style="color:#aaa;text-align:center;padding:14px">Aucune sortie sur cette période</td></tr>'}</tbody>
+            <tbody>${rowsHtml || '<tr><td colspan="9" style="color:#aaa;text-align:center;padding:14px">Aucune sortie sur cette période</td></tr>'}</tbody>
           </table>
         </div>
-        ${totalsParChantierHtml ? `
-        <div class="syn-card syn-card-tbl" style="margin-top:12px;max-width:360px">
-          <div style="padding:7px 12px;background:#f7f7f7;border-bottom:1px solid #e8e8e8;font-size:12px;font-weight:bold;color:#444">Total par chantier</div>
-          <table class="syn-table" style="width:100%">
-            <tbody>${totalsParChantierHtml}</tbody>
-          </table>
-        </div>` : ''}
       `;
     };
 
@@ -10296,29 +10324,7 @@ ${hasT ? `
       return { ...l, tole, qte };
     });
 
-    const parChantier = {};
-    lignes.forEach(l => { const ch = l.chantier || '—'; parChantier[ch] = (parChantier[ch] || 0) + l.qte; });
-    const totalQte = lignes.reduce((s, l) => s + l.qte, 0);
-
-    const lignesHtml = lignes.map(l => {
-      const t = l.tole;
-      const typeLabel = t ? (_LABEL_TYPE_TOLE[t.type_tole] || t.type_tole || '') : '';
-      const dim       = t ? `${t.epaisseur_mm} mm · ${t.largeur_mm}×${t.longueur_mm} mm` : '—';
-      return `<tr>
-        <td>${_fmtDate(l.date_operation)}</td>
-        <td>${_e(l.barre_id)}</td>
-        <td>${_e(typeLabel)}</td>
-        <td>${_e(dim)}</td>
-        <td>${l.qte}</td>
-        <td>${_e(_labelChantier(l.chantier) || l.chantier || '—')}</td>
-        <td>${_e(l.operateur || '—')}</td>
-      </tr>`;
-    }).join('');
-
-    const totalsHtml = Object.entries(parChantier)
-      .sort((a, b) => b[1] - a[1])
-      .map(([ch, q]) => `<tr><td>${_e(_labelChantier(ch) || ch)}</td><td>${q}</td></tr>`)
-      .join('');
+    const { rowsHtml: lignesHtml, totalPoids, totalQte } = _lignesSortiesGroupeesHtml(lignes);
 
     const dateStr = new Date().toLocaleString('fr-FR', {
       day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
@@ -10344,8 +10350,7 @@ ${hasT ? `
     th { background: #222; color: white; padding: 5px 6px; text-align: left; font-size: 10px; white-space: nowrap; }
     td { padding: 4px 6px; border-bottom: 1px solid #e0e0e0; vertical-align: top; }
     tr:nth-child(even) td { background: #f7f7f7; }
-    .sous-titre { font-size: 12px; font-weight: bold; color: #222; margin: 10px 0 6px; }
-    .totaux table { max-width: 320px; }
+    tr.syn-sous-total td { background: #f0f0f0 !important; font-weight: bold; }
     @page { margin: 1.2cm; }
     @media print { body { padding: 0; } }
   </style>
@@ -10356,15 +10361,14 @@ ${hasT ? `
     <div>
       <div class="hdr-titre">Stock Métallerie</div>
       <div class="hdr-sous">Sorties Tôles</div>
-      <div class="meta">Période : ${periodeLabel} · ${lignes.length} sortie${lignes.length !== 1 ? 's' : ''} · ${totalQte} pièce${totalQte !== 1 ? 's' : ''}</div>
+      <div class="meta">Période : ${periodeLabel} · ${lignes.length} sortie${lignes.length !== 1 ? 's' : ''} · ${totalQte} pièce${totalQte !== 1 ? 's' : ''} · ${Math.round(totalPoids * 10) / 10} kg</div>
     </div>
     <div class="edate">Imprimé le<br>${dateStr}</div>
   </div>
   <table>
-    <thead><tr><th>Date</th><th>Référence</th><th>Type</th><th>Dimensions</th><th>Qté</th><th>Chantier</th><th>Opérateur</th></tr></thead>
-    <tbody>${lignesHtml || '<tr><td colspan="7" style="text-align:center;padding:12px;color:#aaa">Aucune sortie sur cette période</td></tr>'}</tbody>
+    <thead><tr><th>Date</th><th>Référence</th><th>Type</th><th>Épaisseur</th><th>Dimensions</th><th>Qté</th><th>Poids</th><th>Chantier</th><th>Opérateur</th></tr></thead>
+    <tbody>${lignesHtml || '<tr><td colspan="9" style="text-align:center;padding:12px;color:#aaa">Aucune sortie sur cette période</td></tr>'}</tbody>
   </table>
-  ${totalsHtml ? `<div class="totaux"><div class="sous-titre">Total par chantier</div><table><tbody>${totalsHtml}</tbody></table></div>` : ''}
   <script>window.onload = () => { window.print(); };<\/script>
 </body>
 </html>`;
