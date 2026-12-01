@@ -1547,6 +1547,8 @@ const Stock = (() => {
    * @returns {{ rowsHtml: string, totalPoids: number, totalQte: number }}
    */
   function _lignesSortiesGroupeesHtml(lignes) {
+    const NB_COLS = 8; // Date, Référence, Type, Épaisseur, Dimensions, Qté, Poids, Opérateur
+
     const avecPoids = lignes.map(l => {
       const t     = l.tole;
       const poids = t ? (t.poids_unitaire_kg || 0) * l.qte : 0;
@@ -1561,39 +1563,63 @@ const Stock = (() => {
     const chantiers = Object.keys(parCh).sort((a, b) =>
       (_labelChantier(a) || a).localeCompare(_labelChantier(b) || b, 'fr'));
 
+    const parEpaisseurGen = {}; // épaisseur → { qte, poids } — tous chantiers confondus
     let rowsHtml = '';
     let totalPoidsGen = 0, totalQteGen = 0;
-    chantiers.forEach(ch => {
+
+    chantiers.forEach((ch, idx) => {
       const groupe = [...parCh[ch]].sort((a, b) => (a.tole?.epaisseur_mm || 0) - (b.tole?.epaisseur_mm || 0));
       let sousPoids = 0, sousQte = 0;
+
+      rowsHtml += `<tr class="syn-chantier-head">
+        <td colspan="${NB_COLS}" style="background:#222;color:#fff;font-weight:bold;padding:6px 8px">${_e(_labelChantier(ch) || ch)}</td>
+      </tr>`;
+
       groupe.forEach(l => {
         const t         = l.tole;
         const typeLabel = t ? (_LABEL_TYPE_TOLE[t.type_tole] || t.type_tole || '') : '';
         const dim       = t ? `${t.largeur_mm}×${t.longueur_mm} mm` : '—';
+        const ep        = t ? t.epaisseur_mm : null;
         sousPoids += l.poids;
         sousQte   += l.qte;
+        if (ep != null) {
+          if (!parEpaisseurGen[ep]) parEpaisseurGen[ep] = { qte: 0, poids: 0 };
+          parEpaisseurGen[ep].qte   += l.qte;
+          parEpaisseurGen[ep].poids += l.poids;
+        }
         rowsHtml += `<tr>
           <td>${_fmtDate(l.date_operation)}</td>
           <td>${_e(l.barre_id)}</td>
           <td>${t ? _badgeTypeTole(t.type_tole) : ''} ${_e(typeLabel)}</td>
-          <td class="r">${t ? _e(String(t.epaisseur_mm)) + ' mm' : '—'}</td>
+          <td class="r">${ep != null ? _e(String(ep)) + ' mm' : '—'}</td>
           <td>${_e(dim)}</td>
           <td class="r">${l.qte}</td>
           <td class="r">${Math.round(l.poids * 10) / 10} kg</td>
-          <td>${_e(_labelChantier(ch) || ch)}</td>
           <td>${_e(l.operateur || '—')}</td>
         </tr>`;
       });
+
       rowsHtml += `<tr class="syn-sous-total" style="background:#f0f0f0;font-weight:bold">
         <td colspan="5">Sous-total — ${_e(_labelChantier(ch) || ch)}</td>
         <td class="r">${sousQte}</td>
         <td class="r">${Math.round(sousPoids * 10) / 10} kg</td>
-        <td colspan="2"></td>
+        <td></td>
       </tr>`;
+
+      if (idx < chantiers.length - 1) {
+        rowsHtml += `<tr class="syn-espace"><td colspan="${NB_COLS}" style="border:none;padding:6px 0"></td></tr>`;
+      }
+
       totalPoidsGen += sousPoids;
       totalQteGen   += sousQte;
     });
-    return { rowsHtml, totalPoids: totalPoidsGen, totalQte: totalQteGen };
+
+    const recapEpaisseurHtml = Object.entries(parEpaisseurGen)
+      .sort((a, b) => parseFloat(a[0]) - parseFloat(b[0]))
+      .map(([ep, d]) => `<tr><td>${_e(ep)} mm</td><td class="r">${d.qte}</td><td class="r">${Math.round(d.poids * 10) / 10} kg</td></tr>`)
+      .join('');
+
+    return { rowsHtml, totalPoids: totalPoidsGen, totalQte: totalQteGen, recapEpaisseurHtml, nbCols: NB_COLS };
   }
 
   async function _chargerSortiesToles() {
@@ -2436,7 +2462,7 @@ const Stock = (() => {
         return { ...l, tole, qte };
       });
 
-      const { rowsHtml, totalPoids, totalQte } = _lignesSortiesGroupeesHtml(lignes);
+      const { rowsHtml, totalPoids, totalQte, recapEpaisseurHtml, nbCols } = _lignesSortiesGroupeesHtml(lignes);
 
       return `
         ${toolbarHtml}
@@ -2447,11 +2473,24 @@ const Stock = (() => {
           <table class="syn-table" style="width:100%">
             <thead><tr>
               <th>Date</th><th>Référence</th><th>Type</th><th class="r">Épaisseur</th><th>Dimensions</th>
-              <th class="r">Qté</th><th class="r">Poids</th><th>Chantier</th><th>Opérateur</th>
+              <th class="r">Qté</th><th class="r">Poids</th><th>Opérateur</th>
             </tr></thead>
-            <tbody>${rowsHtml || '<tr><td colspan="9" style="color:#aaa;text-align:center;padding:14px">Aucune sortie sur cette période</td></tr>'}</tbody>
+            <tbody>${rowsHtml || `<tr><td colspan="${nbCols}" style="color:#aaa;text-align:center;padding:14px">Aucune sortie sur cette période</td></tr>`}</tbody>
           </table>
         </div>
+        ${recapEpaisseurHtml ? `
+        <div class="syn-card syn-card-tbl" style="margin-top:12px;max-width:360px">
+          <div style="padding:7px 12px;background:#f7f7f7;border-bottom:1px solid #e8e8e8;font-size:12px;font-weight:bold;color:#444">Récapitulatif par épaisseur — tous chantiers</div>
+          <table class="syn-table" style="width:100%">
+            <thead><tr><th>Épaisseur</th><th class="r">Qté</th><th class="r">Poids</th></tr></thead>
+            <tbody>
+              ${recapEpaisseurHtml}
+              <tr class="syn-sous-total" style="background:#f0f0f0;font-weight:bold">
+                <td>Total</td><td class="r">${totalQte}</td><td class="r">${Math.round(totalPoids * 10) / 10} kg</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>` : ''}
       `;
     };
 
@@ -10325,7 +10364,7 @@ ${hasT ? `
       return { ...l, tole, qte };
     });
 
-    const { rowsHtml: lignesHtml, totalPoids, totalQte } = _lignesSortiesGroupeesHtml(lignes);
+    const { rowsHtml: lignesHtml, totalPoids, totalQte, recapEpaisseurHtml, nbCols } = _lignesSortiesGroupeesHtml(lignes);
 
     const dateStr = new Date().toLocaleString('fr-FR', {
       day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
@@ -10352,6 +10391,8 @@ ${hasT ? `
     td { padding: 4px 6px; border-bottom: 1px solid #e0e0e0; vertical-align: top; }
     tr:nth-child(even) td { background: #f7f7f7; }
     tr.syn-sous-total td { background: #f0f0f0 !important; font-weight: bold; }
+    tr.syn-chantier-head td { background: #222 !important; color: #fff !important; font-weight: bold; }
+    tr.syn-espace td { border: none !important; }
     @page { margin: 1.2cm; }
     @media print { body { padding: 0; } }
   </style>
@@ -10367,9 +10408,18 @@ ${hasT ? `
     <div class="edate">Imprimé le<br>${dateStr}</div>
   </div>
   <table>
-    <thead><tr><th>Date</th><th>Référence</th><th>Type</th><th>Épaisseur</th><th>Dimensions</th><th>Qté</th><th>Poids</th><th>Chantier</th><th>Opérateur</th></tr></thead>
-    <tbody>${lignesHtml || '<tr><td colspan="9" style="text-align:center;padding:12px;color:#aaa">Aucune sortie sur cette période</td></tr>'}</tbody>
+    <thead><tr><th>Date</th><th>Référence</th><th>Type</th><th>Épaisseur</th><th>Dimensions</th><th>Qté</th><th>Poids</th><th>Opérateur</th></tr></thead>
+    <tbody>${lignesHtml || `<tr><td colspan="${nbCols}" style="text-align:center;padding:12px;color:#aaa">Aucune sortie sur cette période</td></tr>`}</tbody>
   </table>
+  ${recapEpaisseurHtml ? `
+  <div class="sous-titre" style="font-size:12px;font-weight:bold;color:#222;margin:4px 0 6px">Récapitulatif par épaisseur — tous chantiers</div>
+  <table style="max-width:360px">
+    <thead><tr><th>Épaisseur</th><th>Qté</th><th>Poids</th></tr></thead>
+    <tbody>
+      ${recapEpaisseurHtml}
+      <tr class="syn-sous-total"><td>Total</td><td>${totalQte}</td><td>${Math.round(totalPoids * 10) / 10} kg</td></tr>
+    </tbody>
+  </table>` : ''}
   <script>window.onload = () => { window.print(); };<\/script>
 </body>
 </html>`;
