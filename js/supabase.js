@@ -171,6 +171,25 @@ async function sbInsererHistorique(data) {
 }
 
 /**
+ * Lit les sorties de tôles (type_operation = 'SORTIE') enregistrées sur une période.
+ * @param {string} dateDebut — timestamp ISO (inclus), ex. "2026-12-01T00:00:00.000Z"
+ * @param {string} dateFinExclusive — timestamp ISO (exclu), ex. "2026-12-02T00:00:00.000Z"
+ * @returns {Promise<Array>}
+ */
+async function sbLireSortiesToles(dateDebut, dateFinExclusive) {
+  const { data, error } = await _sb
+    .from('lbf_barres_historique')
+    .select('*')
+    .eq('type_operation', 'SORTIE')
+    .like('barre_id', 'T%')
+    .gte('date_operation', dateDebut)
+    .lt('date_operation', dateFinExclusive)
+    .order('date_operation', { ascending: false });
+  if (error) throw new Error(`Erreur lecture sorties tôles : ${error.message}`);
+  return data;
+}
+
+/**
  * Retourne la dernière entrée d'historique pour chaque ID fourni.
  * @param {string[]} ids
  * @returns {Promise<Object>} map barre_id → dernière ligne historique
@@ -252,6 +271,7 @@ window.SB = {
   viderTableFiltre:       sbViderTableFiltre,
   viderTableParPrefixe:   sbViderTableParPrefixe,
   lireHistoriqueParBarre: sbLireHistoriqueParBarre,
+  lireSortiesToles:       sbLireSortiesToles,
   insererHistorique:      sbInsererHistorique,
   lireConfig:             sbLireConfig,
   sauvegarderConfig:      sbSauvegarderConfig,
