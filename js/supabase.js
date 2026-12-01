@@ -172,8 +172,8 @@ async function sbInsererHistorique(data) {
 
 /**
  * Lit les sorties de tôles (type_operation = 'SORTIE') enregistrées sur une période.
- * @param {string} dateDebut — ISO (incluse), ex. "2026-12-01"
- * @param {string} dateFinExclusive — ISO (exclue), ex. "2027-01-01"
+ * @param {string} dateDebut — timestamp ISO (inclus), ex. "2026-12-01T00:00:00.000Z"
+ * @param {string} dateFinExclusive — timestamp ISO (exclu), ex. "2026-12-02T00:00:00.000Z"
  * @returns {Promise<Array>}
  */
 async function sbLireSortiesToles(dateDebut, dateFinExclusive) {

@@ -1600,9 +1600,10 @@ const Stock = (() => {
     if (!_synSortiesDebut || !_synSortiesFin) return;
     _synSortiesChargement = true;
     try {
-      const finExclusive = new Date(_synSortiesFin + 'T00:00:00');
+      const debutInclusif = new Date(_synSortiesDebut + 'T00:00:00');
+      const finExclusive  = new Date(_synSortiesFin + 'T00:00:00');
       finExclusive.setDate(finExclusive.getDate() + 1);
-      const rows = await window.SB.lireSortiesToles(_synSortiesDebut, finExclusive.toISOString().slice(0, 10));
+      const rows = await window.SB.lireSortiesToles(debutInclusif.toISOString(), finExclusive.toISOString());
       _synSortiesCache = rows || [];
     } catch(e) {
       console.error('[Stock] Erreur chargement sorties tôles :', e);
