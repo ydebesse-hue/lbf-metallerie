@@ -16,11 +16,7 @@ LBF-Stock/
 ├── assets/
 │   └── Logo_LBF.png
 ├── data/
-│   ├── users.json      ← à personnaliser avant mise en ligne
 │   ├── sections.json   ← issu du ZIP Conv. 3
-│   ├── stock.json
-│   ├── toles.json
-│   └── demandes.json
 ├── js/
 │   ├── stock.js
 │   └── bibliotheque.js
@@ -63,10 +59,8 @@ Tous les chemins sont relatifs à la racine du projet :
 | Fichier | Chemin auth.js | Chemin data/ |
 |---------|---------------|-------------|
 | `index.html` | `auth/auth.js` | — |
-| `login.html` | `auth/auth.js` | `data/users.json` (via auth.js) |
-| `views/stock.html` | `../auth/auth.js` | `../data/stock.json` |
+| `views/stock.html` | `../auth/auth.js` | — |
 | `views/bibliotheque.html` | `../auth/auth.js` | `../data/sections.json` |
-| `views/comptes.html` | `../auth/auth.js` | `../data/users.json` |
 
 Si SharePoint modifie les chemins (ex. préfixe `/sites/metallerie/`), adapter
 `AUTH_CONFIG.usersPath` dans `auth/auth.js` et les `fetch()` dans `js/stock.js`
@@ -107,7 +101,6 @@ console.log(JSON.stringify(JSON.parse(localStorage.getItem('lbf_users_modifs') |
 
 ### Avant la mise en production
 
-- [ ] Changer les mots de passe dans `data/users.json`
   (utiliser des mots de passe forts — ils seront hachés en SHA-256 au premier changement via l'interface)
 - [ ] Remplacer le `sections.json` par celui du ZIP Conv. 3
 - [ ] Vérifier que `assets/Logo_LBF.png` est bien présent

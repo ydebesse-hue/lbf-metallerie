@@ -35,6 +35,25 @@
     return Array.from({ length: nombre }, (_, i) => `${prefixe}${String(max + 1 + i).padStart(4, '0')}`);
   }
 
+  /** Contrôle une sortie groupée. Retourne le premier problème en clair, ou null. */
+  function verifierSorties(lignes) {
+    if (!lignes.length) return 'Ajoutez au moins une tôle.';
+    const demande = new Map();
+    for (const l of lignes) {
+      if (!l.tole) return 'Choisissez une tôle sur chaque ligne.';
+      if (!(l.qte > 0)) return `${l.tole.id} : quantité invalide.`;
+      const total = (demande.get(l.tole.id) || 0) + l.qte;
+      if (total > l.tole.quantite) return `${l.tole.id} : ${total} demandées, ${l.tole.quantite} en stock.`;
+      demande.set(l.tole.id, total);
+      if (l.chute) {
+        if (!(l.chute_largeur > 0) || !(l.chute_longueur > 0)) return `${l.tole.id} : indiquez les dimensions de la chute.`;
+        if (l.chute_largeur > l.tole.largeur_mm || l.chute_longueur > l.tole.longueur_mm)
+          return `${l.tole.id} : la chute dépasse la tôle (${l.tole.largeur_mm}×${l.tole.longueur_mm} mm).`;
+      }
+    }
+    return null;
+  }
+
   const _cumuler = (cible, l) => { cible.qte += l.qte; cible.poids += l.poids; };
 
   /**
@@ -78,7 +97,7 @@
     };
   }
 
-  const api = { dateLocale, bornesPeriode, formatPoids, prochainsIds, regrouperSorties };
+  const api = { dateLocale, bornesPeriode, formatPoids, prochainsIds, regrouperSorties, verifierSorties };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.CalculsStock = api;
 })(typeof window !== 'undefined' ? window : globalThis);
