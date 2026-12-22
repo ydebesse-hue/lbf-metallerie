@@ -47,9 +47,28 @@ async function sbLire(table, opts = {}) {
  * @returns {Promise<Object>}
  */
 async function sbInserer(table, data) {
-  const { data: result, error } = await _sb.from(table).insert(data).select();
-  if (error) throw new Error(`Erreur insertion ${table} : ${error.message}`);
-  return Array.isArray(result) ? result[0] : result;
+  return (await sbInsererPlusieurs(table, [data]))[0];
+}
+
+/**
+ * Insère plusieurs enregistrements en une seule écriture (tout ou rien).
+ * L'erreur levée porte le code Postgres (ex. '23505' = identifiant déjà pris).
+ */
+async function sbInsererPlusieurs(table, lignes) {
+  const { data: result, error } = await _sb.from(table).insert(lignes).select();
+  if (error) throw _erreur(`insertion ${table}`, error);
+  return result;
+}
+
+/** Appelle une fonction Postgres (opération atomique côté base). */
+async function sbRpc(nom, params) {
+  const { data, error } = await _sb.rpc(nom, params);
+  if (error) throw _erreur(nom, error);
+  return data;
+}
+
+function _erreur(contexte, error) {
+  return Object.assign(new Error(`Erreur ${contexte} : ${error.message}`), { code: error.code });
 }
 
 /**
@@ -61,8 +80,9 @@ async function sbInserer(table, data) {
  */
 async function sbMettreAJour(table, id, data) {
   const { data: result, error } = await _sb.from(table).update(data).eq('id', id).select();
-  if (error) throw new Error(`Erreur mise à jour ${table} : ${error.message}`);
-  return Array.isArray(result) ? result[0] : result;
+  if (error) throw _erreur(`mise à jour ${table}`, error);
+  if (!result.length) throw new Error(`Erreur mise à jour ${table} : fiche introuvable ou droits insuffisants`);
+  return result[0];
 }
 
 /**
@@ -86,8 +106,9 @@ async function sbMettreAJourFiltre(table, colonne, valeur, data) {
  * @returns {Promise<void>}
  */
 async function sbSupprimer(table, id) {
-  const { error } = await _sb.from(table).delete().eq('id', id);
-  if (error) throw new Error(`Erreur suppression ${table} : ${error.message}`);
+  const { data, error } = await _sb.from(table).delete().eq('id', id).select('id');
+  if (error) throw _erreur(`suppression ${table}`, error);
+  if (!data.length) throw new Error(`Erreur suppression ${table} : fiche introuvable ou droits insuffisants`);
 }
 
 /**
@@ -270,6 +291,8 @@ window.SB = {
   viderTable:             sbViderTable,
   viderTableFiltre:       sbViderTableFiltre,
   viderTableParPrefixe:   sbViderTableParPrefixe,
+  insererPlusieurs:       sbInsererPlusieurs,
+  rpc:                    sbRpc,
   lireHistoriqueParBarre: sbLireHistoriqueParBarre,
   lireSortiesToles:       sbLireSortiesToles,
   insererHistorique:      sbInsererHistorique,

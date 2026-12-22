@@ -1795,7 +1795,7 @@
       #btn-imprimer-profils         { order: 3; }
       #btn-exporter-profils         { order: 4; }
       #btn-reset-profils            { order: 11; }
-      #badge-filtre-attente         { order: 12; }
+      .badge-filtre-attente         { order: 12; }
       #toolbar-profils .vue-selector { order: 13; margin-left: auto; }
 
       /* ─ Toolbar tôles : 2 lignes sur mobile ─ */
@@ -2111,7 +2111,7 @@
   <!-- ── TOOLBAR PROFILÉS ─────────────────────────────────────── -->
   <div class="toolbar" id="toolbar-profils" style="display:none">
     <button id="btn-ajout-profil" class="btn-action btn-rouge" data-require="can_add">+ Profilé</button>
-    <div id="badge-filtre-attente" class="badge-filtre-actif">
+    <div class="badge-filtre-actif badge-filtre-attente">
       ⚠ En attente
       <button onclick="window._clearFiltreAttente()" title="Effacer le filtre">✕</button>
     </div>
@@ -2136,6 +2136,10 @@
     <button id="btn-ajout-tole-tab" class="btn-action btn-rouge" data-require="can_add">+ Tôle</button>
     <div class="toolbar-sep"></div>
     <button id="btn-reset-toles" class="btn-action btn-gris" title="Réinitialiser">✕ Réinitialiser</button>
+    <div class="badge-filtre-actif badge-filtre-attente">
+      ⚠ En attente
+      <button onclick="window._clearFiltreAttente()" title="Effacer le filtre">✕</button>
+    </div>
     <input id="t-recherche" class="input-recherche" type="text" placeholder="🔍 Rechercher…" autocomplete="off">
     <div class="tb-break" aria-hidden="true"></div>
     <div id="badge-stock-bas" class="badge-stock-bas" style="display:none">
@@ -2178,8 +2182,6 @@
     <button class="sous-onglet-arc" data-syn-action="changer-syn-tab" data-syn-tab="toles">Tôles</button>
     <button class="sous-onglet-arc" data-syn-action="changer-syn-tab" data-syn-tab="sorties">Sorties tôles</button>
     <button class="sous-onglet-arc" id="syn-btn-bilan" data-syn-action="changer-syn-tab" data-syn-tab="bilan" style="display:none">Bilan chantiers</button>
-    <div style="margin-left:auto"></div>
-    <button class="btn-action btn-gris" id="btn-imprimer-synthese-toles" title="Imprimer / PDF" style="display:none">🖨</button>
   </div>
 
   <!-- ── TOOLBAR ARCHIVÉES ────────────────────────────────────── -->
@@ -2428,7 +2430,6 @@
           </div>
           <div class="backup-chk-groupe">Configuration</div>
           <div class="backup-chk-liste">
-            <label class="backup-chk-item"><input type="checkbox" id="chk-bkp-users" checked> Comptes utilisateurs</label>
             <label class="backup-chk-item"><input type="checkbox" id="chk-bkp-racks" checked> Zones de stockage</label>
             <label class="backup-chk-item"><input type="checkbox" id="chk-bkp-chantiers" checked> Chantiers</label>
             <label class="backup-chk-item"><input type="checkbox" id="chk-bkp-fournisseurs" checked> Fournisseurs</label>
@@ -2462,7 +2463,6 @@
           </div>
           <div class="backup-chk-groupe">Configuration</div>
           <div class="backup-chk-liste">
-            <label class="backup-chk-item"><input type="checkbox" id="chk-raz-users"> Comptes utilisateurs</label>
             <label class="backup-chk-item"><input type="checkbox" id="chk-raz-racks"> Zones de stockage</label>
             <label class="backup-chk-item"><input type="checkbox" id="chk-raz-chantiers"> Chantiers</label>
             <label class="backup-chk-item"><input type="checkbox" id="chk-raz-fournisseurs"> Fournisseurs</label>
@@ -3819,12 +3819,13 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="../js/supabase.js?v=20261201b"></script>
+  <script src="../js/supabase.js?v=20261222"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="../auth/auth.js?v=20260422"></script>
+  <script src="../auth/auth.js?v=20261222"></script>
   <script src="../js/profils-utils.js?v=20260422"></script>
   <script src="../js/comptes.js?v=20260505"></script>
-  <script src="../js/stock.js?v=20261201d"></script>
+  <script src="../js/calculs-stock.js?v=20261222"></script>
+  <script src="../js/stock.js?v=20261222b"></script>
 
 </body>
 </html>
