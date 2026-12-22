@@ -3005,16 +3005,14 @@ ${hasT ? `
      ONGLETS
      ────────────────────────────────────────────────────────────── */
 
-  function _basculerOnglet(onglet, garderFiltreAttente = false) {
+  function _basculerOnglet(onglet) {
     if (onglet === 'archivees' && !Auth.hasRight('can_validate')) return;
     const precedent = _onglet;
     _onglet = onglet;
     _tri    = { col: null, ordre: 'asc' };
 
-    if (!garderFiltreAttente) {
-      _filtreEnAttente = false;
-      _majBadgeAttente();
-    }
+    _filtreEnAttente = false;
+    _majBadgeAttente();
 
     document.querySelectorAll('.sous-onglet').forEach(b => {
       b.classList.toggle('actif', b.dataset.onglet === onglet);
@@ -3097,8 +3095,9 @@ ${hasT ? `
   }
 
   function _majBadgeAttente() {
-    const badge = document.getElementById('badge-filtre-attente');
-    if (badge) badge.style.display = _filtreEnAttente ? 'inline-flex' : 'none';
+    document.querySelectorAll('.badge-filtre-attente').forEach(badge => {
+      badge.style.display = _filtreEnAttente ? 'inline-flex' : 'none';
+    });
   }
 
   window._clearFiltreAttente = function() {
@@ -3273,7 +3272,7 @@ ${hasT ? `
     badge.onclick = () => { _synTab = 'toles'; _basculerOnglet('synthese'); };
   }
 
-  function _majAlerteAttente() { _majBanniereRecents(); } // alias rétro-compatibilité
+  function _majAlerteAttente() { _majBanniereRecents(); _majBannieresDemandes(); }
 
   function _majBannieresDemandes() {
     const z = document.getElementById('stock-alerte-demandes');
@@ -3601,7 +3600,13 @@ ${hasT ? `
     // Bannière demandes : clic pour basculer sur Profilés filtré sur les en_attente
     document.getElementById('stock-alerte-demandes')?.addEventListener('click', () => {
       _activerSectionStock();
-      _basculerOnglet('profils', true);
+      // Onglets contenant un élément à traiter ; un nouveau clic passe au suivant
+      const aTraiter = [['profils', 'profil'], ['toles', 'tole']].filter(([, cat]) => _data.barres.some(b =>
+        b.categorie === cat && b.statut !== 'archivee' &&
+        (b.statut === 'en_attente' || _demandes.some(d => d.id_barre === b.id)))).map(([o]) => o);
+      const cible = aTraiter.find(o => !(_filtreEnAttente && o === _onglet)) || aTraiter[0] || 'profils';
+      _resetFiltres(cible);
+      _basculerOnglet(cible);
       _filtreEnAttente = true;
       _majBadgeAttente();
       _filtrer();
