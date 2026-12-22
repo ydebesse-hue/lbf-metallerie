@@ -81,3 +81,21 @@ test('zone : Rack 1 ne contient pas Rack 10, et l\'allée A pas AA', () => {
 test('ordre de parcours : allée puis étage', () => {
   assert.deepEqual(['R - AA1', 'R - B1', 'R - A10', 'R - A2'].sort(C.comparerEmplacements), ['R - A2', 'R - A10', 'R - B1', 'R - AA1']);
 });
+
+test('seuils : par type et épaisseur, rupture totale comprise, la plus critique d\'abord', () => {
+  const t = (type_tole, epaisseur_mm, quantite, statut = 'valide') => ({ type_tole, epaisseur_mm, quantite, statut, largeur_mm: 1000, longueur_mm: 2000 });
+  const r = C.tolesSousSeuil([t('noir', 4, 3), t('noir', 6, 50), t('noir', 6, 1, 'archivee'), t('inox', 6, 1)], { 4: 15, 6: 45, 20: 15 });
+  assert.deepEqual(r.map(x => [x.type, x.epaisseur, x.surface]), [[null, 20, 0], ['inox', 6, 2], ['noir', 4, 6]]);
+});
+
+test('recherche : tous les mots, début de mot, accents et dimensions', () => {
+  const idx = ['P0001 IPE 200 Rack 1 - C3', 'P0002 IPE 120 Rack 10 - A1', 'T0003 Larmée 10 mm 1500×3000 Int'].map(texte => ({ texte }));
+  const q = r => C.chercher(idx, r).map(e => e.texte.slice(0, 5));
+  assert.deepEqual(q('ipe 20'), ['P0001']);
+  assert.deepEqual(q('LARMEE'), ['T0003']);
+  assert.deepEqual(q('10mm'), ['T0003']);
+  assert.deepEqual(q('1500 x 3000'), ['T0003']);
+  assert.deepEqual(q('p0002'), ['P0002']);
+  assert.deepEqual(q('  '), []);
+  assert.deepEqual(q('hea'), []);
+});

@@ -797,6 +797,20 @@
     .cco-mobile-label { display:none; }
     .cco-ligne.sts-ligne { grid-template-columns:1fr 80px 32px; grid-template-areas:none; }
     .sts-ligne .cco-cell-ref, .sts-ligne .cco-cell-qte, .sts-ligne .cco-cell-suppr { grid-area:auto; min-width:0; }
+    #zone-accueil { max-width:1100px; margin:16px auto; padding:0 12px; }
+    #accueil-recherche { width:100%; height:56px; padding:0 18px; border:2px solid #bbb; border-radius:8px; background:#fff; font:18px Tahoma,sans-serif; box-sizing:border-box; }
+    #accueil-recherche:focus { outline:none; border-color:var(--rouge); }
+    #accueil-alertes:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:0 24px; align-items:start; }
+    #zone-accueil h3 { margin:22px 0 8px; font-size:16px; color:#333; }
+    .accueil-ligne { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:56px; margin-bottom:6px; padding:8px 14px; border:1px solid #ddd; border-radius:6px; background:#fff; color:#222; text-align:left; font:14px Tahoma,sans-serif; cursor:pointer; }
+    .accueil-ligne:hover, .accueil-ligne:focus-visible { border-color:var(--rouge); }
+    .accueil-ligne span { min-width:0; }
+    .accueil-ligne strong { display:block; font-size:15px; }
+    .accueil-ligne small { display:block; margin-top:2px; font-size:13px; color:#666; overflow-wrap:anywhere; }
+    .accueil-ligne em { flex:none; font-style:normal; font-weight:bold; color:#666; }
+    .accueil-ligne.critique em { color:var(--rouge); }
+    .accueil-vide { margin:16px 0; color:#666; font-size:14px; }
+    .sur-accueil #stock-alerte-demandes, .sur-accueil #stock-alerte-mes-demandes { display:none !important; }
     .bandeau-zone { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 14px; margin-bottom:8px; background:#fff; border-left:5px solid var(--rouge); }
     .bandeau-zone[hidden] { display:none; }
     .bandeau-zone strong { font-size:17px; margin-right:6px; }
@@ -2120,7 +2134,8 @@
 
   <!-- ── SOUS-ONGLETS ─────────────────────────────────────────── -->
   <div class="sous-onglets">
-    <button class="sous-onglet actif" data-onglet="synthese">Synthèse</button>
+    <button class="sous-onglet actif" data-onglet="accueil">Accueil</button>
+    <button class="sous-onglet"       data-onglet="synthese">Synthèse</button>
     <button class="sous-onglet"       data-onglet="profils">Profilés</button>
     <button class="sous-onglet"       data-onglet="toles">Tôles</button>
     <button class="sous-onglet"       data-onglet="plan">Plan stock</button>
@@ -2270,6 +2285,11 @@
     </div>
     <div class="pied-tableau" style="display:none">
       <span id="stock-compteur"></span>
+    </div>
+    <div id="zone-accueil" hidden>
+      <input type="search" id="accueil-recherche" placeholder="IPE 200, tôle 10 mm, Rack 3…" aria-label="Chercher dans le stock" autocomplete="off">
+      <div id="accueil-resultats" aria-live="polite"></div>
+      <div id="accueil-alertes"></div>
     </div>
     <div id="zone-synthese"></div>
     <div id="zone-plan" style="display:none">
@@ -3870,8 +3890,8 @@
   <script src="../auth/auth.js?v=20261222"></script>
   <script src="../js/profils-utils.js?v=20260422"></script>
   <script src="../js/comptes.js?v=20260505"></script>
-  <script src="../js/calculs-stock.js?v=20261222e"></script>
-  <script src="../js/stock.js?v=20261222f"></script>
+  <script src="../js/calculs-stock.js?v=20261222g"></script>
+  <script src="../js/stock.js?v=20261222g"></script>
 
 </body>
 </html>
