@@ -2178,8 +2178,6 @@
     <button class="sous-onglet-arc" data-syn-action="changer-syn-tab" data-syn-tab="toles">Tôles</button>
     <button class="sous-onglet-arc" data-syn-action="changer-syn-tab" data-syn-tab="sorties">Sorties tôles</button>
     <button class="sous-onglet-arc" id="syn-btn-bilan" data-syn-action="changer-syn-tab" data-syn-tab="bilan" style="display:none">Bilan chantiers</button>
-    <div style="margin-left:auto"></div>
-    <button class="btn-action btn-gris" id="btn-imprimer-synthese-toles" title="Imprimer / PDF" style="display:none">🖨</button>
   </div>
 
   <!-- ── TOOLBAR ARCHIVÉES ────────────────────────────────────── -->
@@ -2428,7 +2426,6 @@
           </div>
           <div class="backup-chk-groupe">Configuration</div>
           <div class="backup-chk-liste">
-            <label class="backup-chk-item"><input type="checkbox" id="chk-bkp-users" checked> Comptes utilisateurs</label>
             <label class="backup-chk-item"><input type="checkbox" id="chk-bkp-racks" checked> Zones de stockage</label>
             <label class="backup-chk-item"><input type="checkbox" id="chk-bkp-chantiers" checked> Chantiers</label>
             <label class="backup-chk-item"><input type="checkbox" id="chk-bkp-fournisseurs" checked> Fournisseurs</label>
@@ -2462,7 +2459,6 @@
           </div>
           <div class="backup-chk-groupe">Configuration</div>
           <div class="backup-chk-liste">
-            <label class="backup-chk-item"><input type="checkbox" id="chk-raz-users"> Comptes utilisateurs</label>
             <label class="backup-chk-item"><input type="checkbox" id="chk-raz-racks"> Zones de stockage</label>
             <label class="backup-chk-item"><input type="checkbox" id="chk-raz-chantiers"> Chantiers</label>
             <label class="backup-chk-item"><input type="checkbox" id="chk-raz-fournisseurs"> Fournisseurs</label>
@@ -3819,12 +3815,13 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="../js/supabase.js?v=20261201b"></script>
+  <script src="../js/supabase.js?v=20261222"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="../auth/auth.js?v=20260422"></script>
+  <script src="../auth/auth.js?v=20261222"></script>
   <script src="../js/profils-utils.js?v=20260422"></script>
   <script src="../js/comptes.js?v=20260505"></script>
-  <script src="../js/stock.js?v=20261201d"></script>
+  <script src="../js/calculs-stock.js?v=20261222"></script>
+  <script src="../js/stock.js?v=20261222"></script>
 
 </body>
 </html>
