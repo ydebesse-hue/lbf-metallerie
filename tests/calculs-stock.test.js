@@ -58,3 +58,13 @@ test('les poids sont en kg sous la tonne, en tonnes au-delà', () => {
   assert.equal(C.formatPoids(3010), '3,0 t');
   assert.equal(C.formatPoids(0), '—');
 });
+
+test('sortie groupée : contrôle du stock cumulé et des chutes', () => {
+  const t = { id: 'T0001', quantite: 3, largeur_mm: 1000, longueur_mm: 2000 };
+  assert.match(C.verifierSorties([]), /au moins une/);
+  assert.match(C.verifierSorties([{ tole: null, qte: 1 }]), /Choisissez/);
+  assert.match(C.verifierSorties([{ tole: t, qte: 2 }, { tole: t, qte: 2 }]), /4 demandées, 3 en stock/);
+  assert.match(C.verifierSorties([{ tole: t, qte: 1, chute: true, chute_largeur: NaN, chute_longueur: 5 }]), /dimensions/);
+  assert.match(C.verifierSorties([{ tole: t, qte: 1, chute: true, chute_largeur: 1200, chute_longueur: 5 }]), /dépasse/);
+  assert.equal(C.verifierSorties([{ tole: t, qte: 1 }, { tole: t, qte: 2, chute: true, chute_largeur: 500, chute_longueur: 500 }]), null);
+});

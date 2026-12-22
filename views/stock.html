@@ -795,6 +795,20 @@
     .cco-btn-suppr { background:none; border:none; color:var(--rouge); cursor:pointer; font-size:15px; padding:2px 4px; }
     .cco-btn-toggle-mode { display:block; background:none; border:none; color:var(--vert); cursor:pointer; font-size:11px; padding:3px 0 0; text-align:left; text-decoration:underline; }
     .cco-mobile-label { display:none; }
+    .cco-ligne.sts-ligne { grid-template-columns:1fr 80px 32px; grid-template-areas:none; }
+    .sts-ligne .cco-cell-ref, .sts-ligne .cco-cell-qte, .sts-ligne .cco-cell-suppr { grid-area:auto; min-width:0; }
+    .sts-info { margin-top:4px; font-size:12px; font-weight:bold; color:#333; }
+    #sts-erreur { margin-top:10px; color:var(--rouge); font-weight:bold; }
+    #sts-erreur:not(.visible) { display:none; }
+    .sts-chute-label { display:flex; align-items:center; gap:6px; margin-top:6px; font-size:12px; color:#555; cursor:pointer; }
+    .cco-ligne .sts-avec-chute { width:16px; height:16px; margin:0; }
+    .sts-chute { display:flex; gap:6px; margin-top:6px; }
+    .sts-chute[hidden] { display:none; }
+    .conso-qte-groupe { display:inline-flex; align-items:center; gap:6px; }
+    .conso-btn-moins { min-width:44px; height:36px; border:none; border-radius:4px; background:var(--rouge); color:white; font-weight:bold; font-size:14px; cursor:pointer; }
+    .conso-btn-moins:disabled { background:#ddd; color:#999; cursor:not-allowed; }
+    .notif-visible .notif-bouton { pointer-events:auto; }
+    .notif-bouton { margin-left:12px; padding:6px 12px; border:1px solid currentColor; border-radius:4px; background:none; color:inherit; font:inherit; font-weight:bold; cursor:pointer; }
     @media (max-width:640px) {
       .cco-lignes-head { display:none; }
       .cco-ligne {
@@ -2134,6 +2148,7 @@
   <!-- ── TOOLBAR TÔLES ────────────────────────────────────────── -->
   <div class="toolbar" id="toolbar-toles" style="display:none">
     <button id="btn-ajout-tole-tab" class="btn-action btn-rouge" data-require="can_add">+ Tôle</button>
+    <button id="btn-sorties-toles" class="btn-action btn-gris" data-require="can_edit" title="Sortir une ou plusieurs tôles vers un chantier">↗ Sortie</button>
     <div class="toolbar-sep"></div>
     <button id="btn-reset-toles" class="btn-action btn-gris" title="Réinitialiser">✕ Réinitialiser</button>
     <div class="badge-filtre-actif badge-filtre-attente">
@@ -2232,6 +2247,7 @@
     <div id="barre-selection" class="barre-selection">
       <span class="barre-sel-count"><span id="barre-sel-nb">0</span> sélectionné(s)</span>
       <div class="barre-sel-sep"></div>
+      <button class="btn-sel btn-sel-action" id="btn-sel-sortir" style="display:none">↗ Sortir</button>
       <button class="btn-sel btn-sel-action" id="btn-sel-statut">↔ Statut</button>
       <button class="btn-sel btn-sel-action" id="btn-sel-chantier">⚑ Chantier</button>
       <button class="btn-sel btn-sel-action" id="btn-sel-lieu">📦 Lieu stockage</button>
@@ -2848,6 +2864,26 @@
   <!-- ══════════════════════════════════════════════════════════════
        MODALE — SORTIE CHANTIER (tôle)
        ══════════════════════════════════════════════════════════════ -->
+  <div id="m-sorties-toles" class="modale-bg" role="dialog" aria-modal="true" aria-label="Sortie de tôles">
+    <div class="modale modale-lg">
+      <div class="modale-titre">Sortie de tôles</div>
+      <div class="fr">
+        <label>Chantier destination <span style="color:var(--rouge)">*</span></label>
+        <div id="sts-chantier-picker"></div>
+      </div>
+      <div id="sts-lignes"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px">
+        <button type="button" class="btn-modale btn-modale-gris" id="sts-btn-ajouter">+ Tôle</button>
+        <strong id="sts-bilan" style="font-size:13px"></strong>
+      </div>
+      <div class="msg-erreur" id="sts-erreur" role="alert" aria-live="polite"></div>
+      <div class="modale-footer">
+        <button class="btn-modale btn-modale-gris" onclick="document.getElementById('m-sorties-toles').classList.remove('open')">Annuler</button>
+        <button class="btn-modale btn-modale-rouge btn-confirmer-sorties">Confirmer la sortie</button>
+      </div>
+    </div>
+  </div>
+
   <div id="m-sortie-tole" class="modale-bg" role="dialog" aria-modal="true" aria-label="Sortie chantier tôle">
     <div class="modale">
       <div class="modale-titre">Sortie chantier — Tôle</div>
@@ -3826,8 +3862,8 @@
   <script src="../auth/auth.js?v=20261222"></script>
   <script src="../js/profils-utils.js?v=20260422"></script>
   <script src="../js/comptes.js?v=20260505"></script>
-  <script src="../js/calculs-stock.js?v=20261222"></script>
-  <script src="../js/stock.js?v=20261222c"></script>
+  <script src="../js/calculs-stock.js?v=20261222d"></script>
+  <script src="../js/stock.js?v=20261222d"></script>
 
 </body>
 </html>

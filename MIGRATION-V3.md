@@ -166,7 +166,6 @@ CREATE POLICY "stock_select_anon" ON stock
 | `views/comptes.html` | Formulaire email + adaptation | Léger |
 | `data/sql/rls_policies.sql` | Réécriture totale | Moyen |
 | `supabase/functions/manage-users/index.ts` | Nouveau fichier | Important |
-| `data/users.json` | Obsolète (gardé en fallback offline) | — |
 
 **Ne change pas du tout** : `js/stock.js`, `js/bibliotheque.js`, `js/profils-utils.js`,
 toutes les vues sauf `views/comptes.html` et `login.html`.

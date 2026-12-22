@@ -3419,6 +3419,8 @@ ${hasT ? `
     const nb    = document.getElementById('barre-sel-nb');
     if (!barre) return;
     if (!Auth.hasRight('can_edit')) { barre.classList.remove('visible'); return; }
+    const btnSortir = document.getElementById('btn-sel-sortir');
+    if (btnSortir) btnSortir.style.display = _onglet === 'toles' ? '' : 'none';
     const n = _selectionIds.size;
     if (n > 0) {
       barre.classList.add('visible');
@@ -4025,6 +4027,25 @@ ${hasT ? `
     }
 
     // ── Barre d'actions groupées ──
+    document.getElementById('btn-sel-sortir')?.addEventListener('click', () => {
+      const ids = [..._selectionIds].filter(id => { const t = _parId(id); return t?.statut === 'valide' && t.quantite > 0; });
+      if (!ids.length) return _notif('Aucune tôle sélectionnée n\'est en stock', 'alerte');
+      _ouvrirSortiesToles(ids);
+    });
+    document.getElementById('btn-sorties-toles')?.addEventListener('click', () => _ouvrirSortiesToles());
+    document.getElementById('sts-btn-ajouter')?.addEventListener('click', () => _ajouterLigneSortie());
+    document.querySelector('.btn-confirmer-sorties')?.addEventListener('click', _confirmerSortiesToles);
+    const stsLignes = document.getElementById('sts-lignes');
+    stsLignes?.addEventListener('input', e => {
+      if (e.target.classList.contains('sts-avec-chute'))
+        e.target.closest('.sts-ligne').querySelector('.sts-chute').hidden = !e.target.checked;
+      _majBilanSorties();
+    });
+    stsLignes?.addEventListener('click', e => {
+      if (!e.target.closest('.cco-btn-suppr')) return;
+      e.target.closest('.sts-ligne').remove();
+      _majBilanSorties();
+    });
     document.getElementById('btn-sel-chantier')?.addEventListener('click',    () => _ouvrirActionGroupee('chantier'));
     document.getElementById('btn-sel-lieu')?.addEventListener('click',        () => _ouvrirActionGroupee('lieu'));
     document.getElementById('btn-sel-statut')?.addEventListener('click',      () => _ouvrirActionGroupee('statut'));
@@ -5642,6 +5663,105 @@ ${hasT ? `
     _ouvrirModale('m-sortie-tole');
   }
 
+  /* ── Sortie groupée : plusieurs tôles vers un même chantier ─────── */
+
+  function _ouvrirSortiesToles(ids = []) {
+    _monterPickerChantier('sts-chantier-picker', 'sts-chantier');
+    document.getElementById('sts-lignes').innerHTML = '';
+    document.getElementById('sts-erreur').classList.remove('visible');
+    (ids.length ? ids : ['']).forEach(_ajouterLigneSortie);
+    _ouvrirModale('m-sorties-toles');
+  }
+
+  function _ajouterLigneSortie(id = '') {
+    const options = _data.barres
+      .filter(b => b.categorie === 'tole' && b.statut === 'valide' && b.quantite > 0)
+      .sort((a, b) => a.epaisseur_mm - b.epaisseur_mm || a.id.localeCompare(b.id))
+      .map(t => `<option value="${_e(t.id)}"${t.id === id ? ' selected' : ''}>${[
+        `${t.epaisseur_mm} mm`, _LABEL_TYPE_TOLE[t.type_tole] || t.type_tole, `${t.largeur_mm}×${t.longueur_mm}`,
+        t.is_chute ? 'chute' : '', `${t.quantite} dispo`, t.id, t.lieu_stockage].filter(Boolean).map(_e).join(' · ')}</option>`).join('');
+    const ligne = document.createElement('div');
+    ligne.className = 'cco-ligne sts-ligne';
+    ligne.innerHTML = `
+      <div class="cco-cell-ref">
+        <label class="cco-mobile-label">Tôle</label>
+        <select class="sts-tole" aria-label="Tôle"><option value="">— Choisir une tôle —</option>${options}</select>
+        <div class="sts-info"></div>
+        <label class="sts-chute-label"><input type="checkbox" class="sts-avec-chute"> Il reste une chute utilisable</label>
+        <div class="sts-chute" hidden>
+          <input type="number" class="sts-chute-lrg" min="1" placeholder="Largeur (mm)" aria-label="Largeur de la chute">
+          <input type="number" class="sts-chute-lng" min="1" placeholder="Longueur (mm)" aria-label="Longueur de la chute">
+        </div>
+      </div>
+      <div class="cco-cell-qte">
+        <label class="cco-mobile-label">Qté</label>
+        <input type="number" class="sts-qte" min="1" step="1" value="1" aria-label="Quantité">
+      </div>
+      <div class="cco-cell-suppr"><button type="button" class="cco-btn-suppr" title="Retirer cette ligne">🗑</button></div>`;
+    document.getElementById('sts-lignes').appendChild(ligne);
+    _majBilanSorties();
+  }
+
+  function _lireSortiesToles() {
+    return [...document.querySelectorAll('#sts-lignes .sts-ligne')].map(l => {
+      const chute = l.querySelector('.sts-avec-chute').checked;
+      return {
+        tole: _parId(l.querySelector('.sts-tole').value),
+        qte:  parseInt(l.querySelector('.sts-qte').value, 10) || 0,
+        chute,
+        chute_largeur:  chute ? parseFloat(l.querySelector('.sts-chute-lrg').value) : null,
+        chute_longueur: chute ? parseFloat(l.querySelector('.sts-chute-lng').value) : null,
+      };
+    });
+  }
+
+  function _majBilanSorties() {
+    document.getElementById('sts-erreur').classList.remove('visible');
+    document.querySelectorAll('#sts-lignes .sts-ligne').forEach(l => {
+      const t = _parId(l.querySelector('.sts-tole').value);
+      l.querySelector('.sts-info').textContent = t ? [t.id, `${t.quantite} en stock`, t.lieu_stockage].filter(Boolean).join(' · ') : '';
+    });
+    const choisies = _lireSortiesToles().filter(l => l.tole);
+    const nb = choisies.reduce((s, l) => s + l.qte, 0);
+    const kg = choisies.reduce((s, l) => s + l.qte * (l.tole.poids_unitaire_kg || 0), 0);
+    document.getElementById('sts-bilan').textContent = nb ? `${nb} pièce${nb > 1 ? 's' : ''} · ${CalculsStock.formatPoids(kg)}` : '';
+  }
+
+  async function _confirmerSortiesToles() {
+    const err = document.getElementById('sts-erreur');
+    const refuser = msg => { err.textContent = msg; err.classList.add('visible'); };
+    err.classList.remove('visible');
+
+    const chantier = document.getElementById('sts-chantier')?.value?.trim();
+    const lignes   = _lireSortiesToles();
+    if (!chantier) return refuser('Choisissez le chantier de destination.');
+    const probleme = CalculsStock.verifierSorties(lignes);
+    if (probleme) return refuser(probleme);
+
+    const btn = document.querySelector('.btn-confirmer-sorties');
+    btn.disabled = true;
+    try {
+      await _operationStock('sortir_toles', {
+        p_chantier: chantier,
+        p_sorties: lignes.map(l => ({
+          id: l.tole.id, qte: l.qte, chute_largeur: l.chute_largeur, chute_longueur: l.chute_longueur,
+        })),
+      });
+    } catch(e) {
+      return refuser(`Rien n'a été enregistré. ${e.message.replace(/^Erreur [^:]*: /, '')}`);
+    } finally { btn.disabled = false; }
+
+    _fermerModale('m-sorties-toles');
+    _selectionIds.clear();
+    _majBarreSelection();
+    _peuplerFiltres();
+    _filtrer();
+    _majAlerteSeuil();
+    _synSortiesCache = null;
+    const nb = lignes.reduce((s, l) => s + l.qte, 0);
+    _notif(`${nb} pièce${nb > 1 ? 's sorties' : ' sortie'} → ${_labelChantier(chantier) || chantier}`, 'succes');
+  }
+
   async function _confirmerSortieTole() {
     const m = document.getElementById('m-sortie-tole');
     if (!m || !_sortieToleId) return;
@@ -5674,6 +5794,7 @@ ${hasT ? `
 
     _fermerModale('m-sortie-tole');
     _sortieToleId = null;
+    _synSortiesCache = null;
     _peuplerFiltres();
     _filtrer();
     _majAlerteSeuil();
@@ -8475,13 +8596,18 @@ ${hasT ? `
       .replace(/'/g, '&#39;');
   }
 
-  function _notif(msg, type = 'info') {
+  function _notif(msg, type = 'info', bouton = null) {
     const z = document.getElementById('stock-notif');
     if (!z) return;
     z.className   = `notif notif-${type} notif-visible`;
     z.textContent = msg;
+    if (bouton) {
+      const b = Object.assign(document.createElement('button'), { className: 'notif-bouton', textContent: bouton.label });
+      b.addEventListener('click', () => { z.className = 'notif'; bouton.action(); });
+      z.append(b);
+    }
     clearTimeout(z._t);
-    z._t = setTimeout(() => { z.className = 'notif'; }, 3500);
+    z._t = setTimeout(() => { z.className = 'notif'; }, bouton ? 8000 : 3500);
   }
 
   function _erreurChargement(msg) {
@@ -8858,7 +8984,10 @@ ${hasT ? `
           </td>
           <td class="conso-col-ref">${_e(c.reference || '—')}</td>
           <td class="conso-num conso-col-qte">
-            <input type="number" class="conso-inline" min="0" step="1" value="${c.qte ?? 0}" data-conso-field="qte">
+            <span class="conso-qte-groupe">
+              <button class="conso-btn-moins" data-conso-action="moins-un" title="J'en prends un" aria-label="Prendre 1 ${_e(c.description)}"${c.qte > 0 ? '' : ' disabled'}>−1</button>
+              <input type="number" class="conso-inline" min="0" step="1" value="${c.qte ?? 0}" data-conso-field="qte">
+            </span>
             <div class="conso-sub-mobile">seuil ${c.seuil_alerte ?? 0}</div>
           </td>
           <td class="conso-num conso-col-seuil">${c.seuil_alerte ?? 0}</td>
@@ -9019,6 +9148,30 @@ ${hasT ? `
       const i = _consommables.findIndex(x => x.id === consommable.id);
       if (i !== -1) _consommables[i] = consommable;
     });
+  }
+
+  /** Bouton « −1 » : enregistre une consommation immédiate, annulable depuis la notification. */
+  async function _prendreUn(id) {
+    try {
+      await _mouvementerConsommables([{
+        consommable_id: id, type: 'consommation', quantite: 1, date_mouvement: CalculsStock.dateLocale(),
+      }]);
+    } catch (e) { return _notif('Non enregistré — ' + e.message, 'erreur'); }
+    const mvt = _consoMouvements.at(-1);
+    const c   = _consommables.find(x => x.id === id);
+    _rendreConsommables();
+    _notif(`−1 ${c.description} · reste ${c.qte}`, 'succes', { label: 'Annuler', action: () => _annulerConsommation(mvt) });
+  }
+
+  async function _annulerConsommation(mvt) {
+    try {
+      const maj = await window.SB.rpc('annuler_consommation', { p_mouvement: mvt.id });
+      _consoMouvements = _consoMouvements.filter(m => m.id !== mvt.id);
+      const i = _consommables.findIndex(x => x.id === maj.id);
+      if (i !== -1) _consommables[i] = maj;
+      _rendreConsommables();
+      _notif(`Annulé · ${maj.description} : ${maj.qte} en stock`, 'info');
+    } catch (e) { _notif('Annulation impossible — ' + e.message, 'erreur'); }
   }
 
   async function _majQteConsommable(id, qte) {
@@ -9513,6 +9666,7 @@ ${hasT ? `
         const id = tr.dataset.consoId;
         if (btn.dataset.consoAction === 'editer')       _ouvrirModaleConsommable(id);
         if (btn.dataset.consoAction === 'supprimer')    _supprimerConsommable(id);
+        if (btn.dataset.consoAction === 'moins-un')     _prendreUn(id);
         if (btn.dataset.consoAction === 'consommation') _ouvrirModaleConsommation(id);
         if (btn.dataset.consoAction === 'tendances')    _ouvrirModaleTendances(id);
       });
