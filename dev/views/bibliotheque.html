@@ -902,6 +902,42 @@ header {
   color: var(--rouge);
   margin-bottom: 6px;
 }
+.deb-ligne { display:grid; grid-template-columns:minmax(120px,2fr) minmax(80px,1fr) minmax(90px,1fr) 80px minmax(80px,1fr) 40px; gap:8px; align-items:end; padding:6px 0; }
+.deb-ligne label, #deb-coller label { display:block; font-size:12px; color:#666; margin-bottom:3px; }
+.deb-ligne input, .deb-ligne select, #deb-coller textarea { width:100%; min-height:38px; padding:6px 8px; border:1px solid #bbb; border-radius:3px; background:#fff; font:14px Tahoma,sans-serif; box-sizing:border-box; }
+.deb-ligne input.invalide { border-color:#d2232a; }
+.deb-suppr { height:38px; border:none; background:none; color:#d2232a; font-size:18px; cursor:pointer; }
+.deb-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+#deb-coller { margin-top:12px; }
+#deb-coller[hidden] { display:none; }
+#deb-coller button { margin-top:8px; }
+.deb-case { display:flex; align-items:center; gap:8px; margin:4px 0 14px; font-size:14px; }
+.deb-case input { width:18px; height:18px; }
+#deb-message { margin-top:10px; color:#d2232a; font-weight:bold; font-size:14px; }
+#deb-message:empty { display:none; }
+.deb-kpi { display:flex; flex-wrap:wrap; gap:8px 28px; margin:8px 0 16px; font-size:14px; }
+.deb-kpi strong { display:block; font-size:20px; }
+.deb-barre { margin-bottom:14px; }
+.deb-barre-titre { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; margin-bottom:4px; }
+.deb-achat .deb-barre-titre strong { color:#d2232a; }
+.deb-trait { display:flex; height:34px; border:1px solid #333; background:#fff; }
+.deb-trait span { display:flex; align-items:center; justify-content:center; overflow:hidden; white-space:nowrap; font-size:12px; font-weight:bold; color:#fff; background:#2c5f34; border-right:2px solid #fff; box-sizing:border-box; }
+.deb-trait span.chute { background:#cfd3d8; color:#222; border:none; }
+.deb-trait span.perte { background:repeating-linear-gradient(45deg,#eee,#eee 4px,#bbb 4px,#bbb 6px); color:#222; border:none; }
+.deb-detail { margin-top:4px; font-size:13px; color:#444; }
+.deb-choix { display:flex; flex-wrap:wrap; gap:6px 16px; margin:0 0 14px; font-size:13px; }
+.deb-choix label { display:flex; align-items:center; gap:6px; min-height:28px; }
+.deb-manque { padding:10px 12px; margin-bottom:14px; background:#fdecea; color:#a5171d; font-weight:bold; font-size:14px; }
+@media (max-width:700px) {
+  .deb-ligne { grid-template-columns:repeat(6,minmax(0,1fr)); padding:12px 0; border-bottom:1px solid #ddd; }
+  .deb-ligne > :nth-child(1) { grid-column:span 4; } .deb-ligne > :nth-child(2) { grid-column:span 2; }
+  .deb-ligne > :nth-child(3), .deb-ligne > :nth-child(5) { grid-column:span 2; }
+  .deb-ligne input, .deb-ligne select { font-size:16px; }
+  #panel-debit { padding:12px 12px 40px; }
+  #panel-debit .calc-conv-grille { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; }
+  #panel-debit .calc-conv-grille input, #panel-debit .calc-conv-grille select { width:100%; min-height:38px; font-size:16px; }
+  .sub-tabs { overflow-x:auto; } .sub-tab { flex:none; white-space:nowrap; }
+}
 .calc-aide { font-size: 12px; color: #888; margin-bottom: 14px; }
 
 .calc-conv-grille {
@@ -1058,6 +1094,7 @@ header {
   <button class="sub-tab active" onclick="switchOnglet('profils',this)">Bibliothèque profilés</button>
   <button class="sub-tab" onclick="switchOnglet('comparateur',this)">Comparateur profilés</button>
   <button class="sub-tab" onclick="switchOnglet('calcul-toles',this)">Calcul tôles</button>
+  <button class="sub-tab" onclick="switchOnglet('debit',this)">Débit de barres</button>
   <button class="sub-tab" onclick="switchOnglet('memo-galva',this)">Mémo galva</button>
 </div>
 
@@ -1096,6 +1133,38 @@ header {
 <!-- ══════════════════════
      PANNEAU — CALCUL TÔLES
 ══════════════════════ -->
+<div id="panel-debit" class="calc-wrap" style="display:none">
+  <div class="calc-bloc">
+    <h3>Pièces à couper</h3>
+    <p class="calc-aide">Longueurs hors tout en mm, coupes droites.</p>
+    <div id="deb-lignes"></div>
+    <datalist id="deb-profils"></datalist>
+    <div class="deb-actions">
+      <button type="button" class="btn btn-gris" id="deb-ajouter">+ Pièce</button>
+      <button type="button" class="btn btn-gris" id="deb-coller-ouvrir">Coller depuis Excel</button>
+      <button type="button" class="btn btn-gris" id="deb-vider">Tout effacer</button>
+    </div>
+    <div id="deb-coller" hidden>
+      <label for="deb-coller-texte">Colonnes : profil, nuance (facultatif), longueur en mm, quantité, repère (facultatif)</label>
+      <textarea id="deb-coller-texte" rows="5" placeholder="IPE 160&#9;S235&#9;2350&#9;4&#9;P1"></textarea>
+      <button type="button" class="btn btn-rouge" id="deb-coller-ok">Ajouter ces lignes</button>
+    </div>
+  </div>
+  <div class="calc-bloc">
+    <h3>Réglages</h3>
+    <div class="calc-conv-grille">
+      <div class="fr"><label for="deb-lame">Épaisseur de lame (mm)</label><input type="number" id="deb-lame" min="0" max="20" step="1"></div>
+      <div class="fr"><label for="deb-chute">Garder les chutes dès (mm)</label><input type="number" id="deb-chute" min="0" step="50"></div>
+      <div class="fr"><label for="deb-commerce">Barres à commander (mm)</label><input type="text" id="deb-commerce" placeholder="6000, 12000"></div>
+      <div class="fr"><label for="deb-chantier">Chantier</label><select id="deb-chantier"><option value="">—</option></select></div>
+    </div>
+    <label class="deb-case"><input type="checkbox" id="deb-stock"> Utiliser d'abord les barres et chutes du stock</label>
+    <button type="button" class="btn btn-rouge" id="deb-calculer">Calculer le débit</button>
+    <p id="deb-message" role="alert"></p>
+  </div>
+  <div id="deb-resultat" aria-live="polite"></div>
+</div>
+
 <div id="panel-calcul-toles" class="calc-wrap" style="display:none">
 
   <!-- BLOC 1 — Convertisseur rapide -->
@@ -1394,6 +1463,8 @@ header {
 <script src="../js/profils-utils.js?v=20260413"></script>
 <script src="../js/bibliotheque.js?v=20260703"></script>
 <script src="../js/calcul-toles.js?v=20260723b"></script>
+<script src="../js/calculs-debit.js?v=20261222"></script>
+<script src="../js/debit.js?v=20261222"></script>
 <script src="../js/comparateur-profils.js?v=20260705b"></script>
 <script>
 /* ══════════════════════════════════════════════
@@ -1461,6 +1532,7 @@ function switchOnglet(onglet, btn) {
     profils:      document.getElementById('panel-profils'),
     'calcul-toles': document.getElementById('panel-calcul-toles'),
     comparateur:  document.getElementById('panel-comparateur'),
+    debit:        document.getElementById('panel-debit'),
     'memo-galva': document.getElementById('panel-memo-galva'),
   };
   Object.entries(panels).forEach(([key, el]) => {
@@ -1473,6 +1545,9 @@ function switchOnglet(onglet, btn) {
   } else if (onglet === 'comparateur') {
     document.title = 'Comparateur profilés — LBF';
     compInit();
+  } else if (onglet === 'debit') {
+    document.title = 'Débit de barres — LBF';
+    debitInit();
   } else if (onglet === 'memo-galva') {
     document.title = 'Mémo galva — LBF';
   } else {
