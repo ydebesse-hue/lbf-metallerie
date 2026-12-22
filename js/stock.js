@@ -49,9 +49,6 @@
  *             btn-ajout-profil, btn-ajout-tole, btn-ajout-tole-tab
  *             btn-reset-profils, btn-reset-toles
  *
- * Persistance : localStorage, clé 'lbf_stock_modifs'
- *   Structure identique à stock.json pour migration SharePoint (Conv. 7)
- *   Les modifications locales priment sur stock.json
  */
 
 'use strict';
@@ -211,7 +208,16 @@ const Stock = (() => {
      ÉTAT INTERNE
      ────────────────────────────────────────────────────────────── */
 
-  let _data      = null;        // données fusionnées (stock.json + localStorage)
+  // Colonnes lisibles sans compte : tout sauf les adresses des opérateurs (droits identiques en base)
+  const _COLS_VISITEUR = 'id,categorie,longueur_mm,largeur_mm,epaisseur_mm,quantite,poids_unitaire_kg,poids_total_kg,' +
+    'type_tole,is_chute,seuil_surface_m2,seuil_min,classe_acier,ref_commande,fournisseur,chantier_origine,' +
+    'chantier_affectation,lieu_stockage,disponibilite,statut,motif_refus,commentaire,code_barre,date_ajout,date_validation,date_modif';
+  const COLONNES_VISITEUR = {
+    stock:       _COLS_VISITEUR + ',section_type,designation,longueur_m,poids_ml,poids_barre_kg',
+    stock_toles: _COLS_VISITEUR,
+  };
+
+  let _data      = null;        // { barres, compteur }
   let _sections  = null;        // données de sections.json (pour les modales)
   let _sectionActive = 'stock';  // 'stock' | 'admin'
   let _ongletAdmin   = 'stockage';
@@ -321,20 +327,9 @@ const Stock = (() => {
 
     try {
       // Chargement stock depuis Supabase
-      let barres = [];
-      try {
-        const [profils, toles] = await Promise.all([
-          window.SB.lire('stock'),
-          window.SB.lire('stock_toles'),
-        ]);
-        barres = [...profils, ...toles];
-      } catch(e) {
-        console.warn('[Stock] Supabase indisponible, fallback JSON :', e);
-        const rep = await fetch('../data/stock.json');
-        if (!rep.ok) throw new Error(`HTTP ${rep.status}`);
-        const json = await rep.json();
-        barres = json.barres || [];
-      }
+      const [profils, toles] = await Promise.all(['stock', 'stock_toles'].map(t =>
+        window.SB.lire(t, _estVisiteurAnonyme ? { colonnes: COLONNES_VISITEUR[t] } : {})));
+      const barres = [...profils, ...toles];
 
       // Calculer le compteur depuis les IDs existants
       const nums = barres.map(b => parseInt((b.id||'').replace(/[^0-9]/g,''),10)).filter(n=>!isNaN(n));
@@ -8491,7 +8486,9 @@ ${hasT ? `
 
   function _erreurChargement(msg) {
     const z = document.getElementById('tableau-stock');
-    if (z) z.innerHTML = `
+    if (!z) return;
+    z.style.display = '';
+    z.innerHTML = `
       <div class="erreur-chargement">
         <div style="font-size:32px;margin-bottom:12px">⚠️</div>
         <strong>Impossible de charger le stock</strong>
@@ -10413,6 +10410,10 @@ ${hasT ? `
       label: 'Stock — Tôles (+ historique)',    pk: 'id', chkBkp: 'chk-bkp-stock-toles',   chkRaz: 'chk-raz-stock-toles',
       historiqueId: 'historique_toles' },
     { id: 'historique_toles',   table: 'lbf_barres_historique', label: 'Historique — Tôles',   pk: 'id', prefixeBarre: 'T' },
+    { id: 'consommables',
+      label: 'Consommables (+ mouvements)',     pk: 'id', chkBkp: 'chk-bkp-consommables',  chkRaz: 'chk-raz-consommables',
+      historiqueId: 'consommables_mouvements' },
+    { id: 'consommables_mouvements', table: 'consommables_mouvements', label: 'Mouvements — Consommables', pk: 'id' },
     { id: 'demandes',              label: 'Demandes',                 pk: 'id',  chkBkp: 'chk-bkp-demandes',     chkRaz: 'chk-raz-demandes' },
     { id: 'racks',                 label: 'Zones de stockage',        pk: 'id',  chkBkp: 'chk-bkp-racks',        chkRaz: 'chk-raz-racks' },
     { id: 'chantiers',             label: 'Chantiers',                pk: 'id',  chkBkp: 'chk-bkp-chantiers',    chkRaz: 'chk-raz-chantiers' },
@@ -10435,19 +10436,16 @@ ${hasT ? `
     try {
       const tables = {};
       for (const m of selection) {
-        try {
-          let rows = await window.SB.lire(m.table || m.id, { limit: 100000 });
-          if (m.filtre) rows = rows.filter(r => r[m.filtre.champ] === m.filtre.valeur);
-          tables[m.id] = rows;
-        } catch(e) { tables[m.id] = []; console.warn(`[Backup] table ${m.id} inaccessible`, e); }
+        // Une table illisible interrompt tout : une sauvegarde incomplète passerait pour complète
+        tables[m.id] = await window.SB.lire(m.table || m.id, { limit: 100000 });
 
         // Historique lié — toujours inclus avec son stock, jamais sélectionnable seul
         if (m.historiqueId) {
           const hMeta = _TABLES_META.find(x => x.id === m.historiqueId);
-          try {
-            const hist = await window.SB.lire(hMeta.table, { limit: 100000 });
-            tables[hMeta.id] = hist.filter(r => r.barre_id && r.barre_id.startsWith(hMeta.prefixeBarre));
-          } catch(e) { tables[hMeta.id] = []; console.warn(`[Backup] table ${hMeta.id} inaccessible`, e); }
+          const hist  = await window.SB.lire(hMeta.table, { limit: 100000 });
+          tables[hMeta.id] = hMeta.prefixeBarre
+            ? hist.filter(r => r.barre_id?.startsWith(hMeta.prefixeBarre))
+            : hist;
         }
       }
       const backup = { version: '2', date: new Date().toISOString(), app: 'LBF Stock Métallerie', tables };
@@ -10460,7 +10458,7 @@ ${hasT ? `
       const total = Object.values(tables).reduce((s, t) => s + t.length, 0);
       _notif(`Sauvegarde téléchargée — ${total} enregistrement(s)`, 'succes');
     } catch(e) {
-      _notif('Erreur lors de la sauvegarde', 'alerte');
+      _notif('Sauvegarde annulée — données illisibles, réessayez', 'erreur');
       console.error('[Backup] Erreur :', e);
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = '⬇ Télécharger la sauvegarde'; }
@@ -10570,7 +10568,8 @@ ${hasT ? `
       if (m.historiqueId) {
         const hMeta = _TABLES_META.find(x => x.id === m.historiqueId);
         try {
-          await window.SB.viderTableParPrefixe(hMeta.table, 'barre_id', hMeta.prefixeBarre);
+          if (hMeta.prefixeBarre) await window.SB.viderTableParPrefixe(hMeta.table, 'barre_id', hMeta.prefixeBarre);
+          else                    await window.SB.viderTable(hMeta.table, hMeta.pk);
           rapport.push(`✓ ${hMeta.label} vidé`);
         } catch(e) {
           erreurs++;

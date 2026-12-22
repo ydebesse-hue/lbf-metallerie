@@ -25,11 +25,11 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, {
 /**
  * Lit tous les enregistrements d'une table.
  * @param {string} table
- * @param {{order?: string, limit?: number}} opts — order au format "colonne.asc"|"colonne.desc"
+ * @param {{order?: string, limit?: number, colonnes?: string}} opts — order au format "colonne.asc"|"colonne.desc"
  * @returns {Promise<Array>}
  */
 async function sbLire(table, opts = {}) {
-  let q = _sb.from(table).select('*');
+  let q = _sb.from(table).select(opts.colonnes || '*');
   if (opts.order) {
     const [col, dir] = opts.order.split('.');
     q = q.order(col, { ascending: dir !== 'desc' });
