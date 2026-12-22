@@ -1,0 +1,84 @@
+/**
+ * calculs-stock.js — Calculs purs du stock (sans DOM ni base), testés par tests/calculs-stock.test.js
+ */
+(function (racine) {
+  'use strict';
+
+  /** Date locale au format YYYY-MM-DD (toISOString() décalerait d'un jour selon le fuseau). */
+  function dateLocale(d = new Date()) {
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  /** Bornes ISO [début inclus, fin exclue[ couvrant les deux jours entiers, en heure locale. */
+  function bornesPeriode(debut, fin) {
+    const d = new Date(debut + 'T00:00:00');
+    const f = new Date(fin + 'T00:00:00');
+    f.setDate(f.getDate() + 1);
+    return { debut: d.toISOString(), finExclusive: f.toISOString() };
+  }
+
+  /** Poids en kg → « 850 kg » ou « 3,2 t ». */
+  function formatPoids(kg) {
+    if (!kg) return '—';
+    const f = (n, d) => n.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+    return kg >= 1000 ? `${f(kg / 1000, 1)} t` : `${f(kg, 0)} kg`;
+  }
+
+  /** Numéros suivants pour un préfixe (P ou T), à partir des IDs existants. */
+  function prochainsIds(prefixe, idsExistants, nombre) {
+    const re = new RegExp(`^${prefixe}(\\d+)`);
+    const max = idsExistants.reduce((m, id) => {
+      const r = re.exec(id || '');
+      return r ? Math.max(m, parseInt(r[1], 10)) : m;
+    }, 0);
+    return Array.from({ length: nombre }, (_, i) => `${prefixe}${String(max + 1 + i).padStart(4, '0')}`);
+  }
+
+  const _cumuler = (cible, l) => { cible.qte += l.qte; cible.poids += l.poids; };
+
+  /**
+   * Regroupe les sorties de tôles par chantier (alphabétique), puis épaisseur croissante.
+   * @param {Array} sorties — lignes d'historique SORTIE (avant = stock avant, après = stock restant)
+   * @param {Array} toles
+   * @param {Function} libelle — libellé d'un chantier
+   */
+  function regrouperSorties(sorties, toles, libelle = ch => ch) {
+    const parId = new Map(toles.map(t => [t.id, t]));
+    const total = { qte: 0, poids: 0 };
+    const parChantier = new Map();
+    const parEpaisseur = new Map();
+
+    sorties.forEach(s => {
+      const tole = parId.get(s.barre_id) || null;
+      const qte  = Number(s.longueur_avant_m) - Number(s.longueur_apres_m);
+      const l    = { ...s, tole, qte, poids: (tole?.poids_unitaire_kg || 0) * qte };
+      const nom  = s.chantier ? (libelle(s.chantier) || s.chantier) : '—';
+
+      if (!parChantier.has(nom)) parChantier.set(nom, { nom, lignes: [], qte: 0, poids: 0 });
+      const groupe = parChantier.get(nom);
+      groupe.lignes.push(l);
+      _cumuler(groupe, l);
+      _cumuler(total, l);
+
+      const ep = tole?.epaisseur_mm ?? null;
+      if (!parEpaisseur.has(ep)) parEpaisseur.set(ep, { epaisseur: ep, qte: 0, poids: 0 });
+      _cumuler(parEpaisseur.get(ep), l);
+    });
+
+    const ep = l => l.tole?.epaisseur_mm ?? Infinity;
+    const chantiers = [...parChantier.values()].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+    chantiers.forEach(c => c.lignes.sort((a, b) =>
+      (ep(a) === ep(b) ? 0 : ep(a) - ep(b)) || String(a.date_operation).localeCompare(String(b.date_operation))));
+
+    return {
+      chantiers,
+      epaisseurs: [...parEpaisseur.values()].sort((a, b) => (a.epaisseur ?? Infinity) - (b.epaisseur ?? Infinity)),
+      total,
+    };
+  }
+
+  const api = { dateLocale, bornesPeriode, formatPoids, prochainsIds, regrouperSorties };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else racine.CalculsStock = api;
+})(typeof window !== 'undefined' ? window : globalThis);

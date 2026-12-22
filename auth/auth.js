@@ -79,15 +79,16 @@ const _readyPromise  = new Promise(res => { _readyResolve = res; });
 
 /**
  * Construit l'objet session applicatif à partir d'un utilisateur Supabase Auth.
- * Le rôle (« profil ») est stocké dans user_metadata à la création du compte.
+ * Le rôle (« profil ») vient de app_metadata, que seul le serveur peut modifier
+ * (user_metadata est modifiable par l'utilisateur lui-même).
  * @param {Object|null} supaUser
  * @returns {object|null}
  */
 function _construireSession(supaUser) {
   if (!supaUser) return null;
-  const profil = supaUser.user_metadata?.profil;
+  const profil = supaUser.app_metadata?.profil;
   if (!DROITS[profil]) return null;
-  if (supaUser.user_metadata?.actif === false) return null;
+  if (supaUser.app_metadata?.actif === false) return null;
   return {
     id:          supaUser.id,
     identifiant: supaUser.email,
@@ -110,7 +111,11 @@ async function _initAuth() {
     return;
   }
   try {
-    const { data: { session } } = await window.SB.client.auth.getSession();
+    let { data: { session } } = await window.SB.client.auth.getSession();
+    // Session ouverte avant le passage à app_metadata : la renouveler pour récupérer le profil
+    if (session && !session.user.app_metadata?.profil) {
+      ({ data: { session } } = await window.SB.client.auth.refreshSession());
+    }
     _cachedSession = _construireSession(session?.user);
   } catch (err) {
     console.warn('[Auth] Erreur lecture session initiale :', err);

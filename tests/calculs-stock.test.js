@@ -1,0 +1,60 @@
+process.env.TZ = 'Europe/Paris';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const C = require('../js/calculs-stock.js');
+
+const toles = [
+  { id: 'T0001', epaisseur_mm: 10, poids_unitaire_kg: 100 },
+  { id: 'T0002', epaisseur_mm: 3, poids_unitaire_kg: 20 },
+];
+const sortie = (barre_id, avant, apres, chantier, date = '2026-12-01') =>
+  ({ barre_id, longueur_avant_m: avant, longueur_apres_m: apres, chantier, date_operation: date });
+
+test('une sortie de plusieurs pièces compte toutes les pièces', () => {
+  const r = C.regrouperSorties([sortie('T0001', 19, 12, 'A')], toles);
+  assert.deepEqual(r.total, { qte: 7, poids: 700 });
+});
+
+test('une sortie qui épuise le stock compte toutes les pièces', () => {
+  assert.equal(C.regrouperSorties([sortie('T0001', 5, 0, 'A')], toles).total.qte, 5);
+});
+
+test('les quantités reçues en texte sont calculées correctement', () => {
+  assert.equal(C.regrouperSorties([sortie('T0001', '10', '9', 'A')], toles).total.qte, 1);
+});
+
+test('tri par chantier puis épaisseur, avec sous-totaux', () => {
+  const r = C.regrouperSorties([
+    sortie('T0001', 5, 4, 'Yutz'), sortie('T0001', 9, 7, 'Écluse'), sortie('T0002', 8, 5, 'Écluse'),
+  ], toles);
+  assert.deepEqual(r.chantiers.map(c => c.nom), ['Écluse', 'Yutz']);
+  assert.deepEqual(r.chantiers[0].lignes.map(l => l.barre_id), ['T0002', 'T0001']);
+  assert.equal(r.chantiers[0].qte, 5);
+  assert.equal(r.chantiers[0].poids, 260);
+});
+
+test('le récapitulatif par épaisseur retombe sur le total, même si une tôle a été supprimée', () => {
+  const r = C.regrouperSorties([sortie('T0001', 5, 4, 'A'), sortie('T0002', 3, 1, 'B'), sortie('T9999', 2, 0, 'B')], toles);
+  assert.deepEqual(r.epaisseurs.map(e => e.epaisseur), [3, 10, null]);
+  assert.equal(r.epaisseurs.reduce((s, e) => s + e.qte, 0), r.total.qte);
+});
+
+test('le premier jour du mois reste le 1er en heure française', () => {
+  assert.equal(C.dateLocale(new Date(2026, 11, 1)), '2026-12-01');
+});
+
+test('la période inclut entièrement le jour de début et le jour de fin', () => {
+  assert.deepEqual(C.bornesPeriode('2026-12-01', '2026-12-01'),
+    { debut: '2026-11-30T23:00:00.000Z', finExclusive: '2026-12-01T23:00:00.000Z' });
+});
+
+test('numérotation : ignore les portions et les autres préfixes', () => {
+  assert.deepEqual(C.prochainsIds('T', ['T0009', 'T0012-4', 'P0050', null], 2), ['T0013', 'T0014']);
+  assert.deepEqual(C.prochainsIds('P', [], 1), ['P0001']);
+});
+
+test('les poids sont en kg sous la tonne, en tonnes au-delà', () => {
+  assert.equal(C.formatPoids(210), '210 kg');
+  assert.equal(C.formatPoids(3010), '3,0 t');
+  assert.equal(C.formatPoids(0), '—');
+});
