@@ -1,3 +1,6 @@
+-- ⚠ Script d'origine, complété et en partie remplacé par 20261222_1_securite_profils_et_lecture.sql.
+--   Ne pas le réexécuter seul : il rétablirait la lecture publique et l'ancien contrôle des profils.
+
 -- ════════════════════════════════════════════════════════════════
 --  LBF Stock — Row Level Security (RLS) — v3, Supabase Auth réel
 --  À exécuter dans l'éditeur SQL Supabase (une seule fois)

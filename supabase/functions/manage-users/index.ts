@@ -23,6 +23,8 @@ const SUPABASE_URL         = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_ANON_KEY    = Deno.env.get('SUPABASE_ANON_KEY')!;
 const SUPABASE_SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
+const PROFILS = ['consultation', 'gestion', 'administration'];
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin':  '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -82,7 +84,7 @@ Deno.serve(async (req) => {
     const { data: { user: appelant }, error: errAuth } = await anonClient.auth.getUser(jwt);
     if (errAuth || !appelant) return reponse({ error: 'Session invalide.' }, 401);
 
-    if (appelant.user_metadata?.profil !== 'administration') {
+    if (appelant.app_metadata?.profil !== 'administration' || appelant.app_metadata?.actif === false) {
       return reponse({ error: 'Réservé aux administrateurs.' }, 403);
     }
 
@@ -102,8 +104,8 @@ Deno.serve(async (req) => {
           id:         u.id,
           email:      u.email,
           nomComplet: u.user_metadata?.nom_complet || u.email,
-          profil:     u.user_metadata?.profil || 'consultation',
-          actif:      u.user_metadata?.actif !== false,
+          profil:     u.app_metadata?.profil || 'consultation',
+          actif:      u.app_metadata?.actif !== false,
           created_at: u.created_at,
         }));
         return reponse({ users });
@@ -111,14 +113,21 @@ Deno.serve(async (req) => {
 
       case 'create': {
         const { email, nomComplet, profil, redirectTo } = params;
-        if (!email || !nomComplet || !profil) {
-          return reponse({ error: 'Email, nom complet et profil sont obligatoires.' }, 400);
+        if (!email || !nomComplet || !PROFILS.includes(profil)) {
+          return reponse({ error: 'Email, nom complet et profil valide sont obligatoires.' }, 400);
         }
         const { data, error } = await adminClient.auth.admin.inviteUserByEmail(email, {
-          data: { nom_complet: nomComplet, profil, actif: true },
+          data: { nom_complet: nomComplet },
           redirectTo,
         });
         if (error) return reponse({ error: erreurLisible(error) }, 400);
+        const { error: errProfil } = await adminClient.auth.admin.updateUserById(data.user.id, {
+          app_metadata: { profil, actif: true },
+        });
+        if (errProfil) {
+          await adminClient.auth.admin.deleteUser(data.user.id);
+          return reponse({ error: erreurLisible(errProfil) }, 400);
+        }
         return reponse({ id: data.user.id });
       }
 
@@ -130,12 +139,14 @@ Deno.serve(async (req) => {
         const { data: existant, error: errGet } = await adminClient.auth.admin.getUserById(id);
         if (errGet || !existant.user) return reponse({ error: 'Compte introuvable.' }, 404);
 
-        const meta = { ...existant.user.user_metadata };
-        if (profil !== undefined)     meta.profil = profil;
-        if (actif !== undefined)      meta.actif = actif;
-        if (nomComplet !== undefined) meta.nom_complet = nomComplet;
+        if (profil !== undefined && !PROFILS.includes(profil)) return reponse({ error: 'Profil inconnu.' }, 400);
+        const droits = { ...existant.user.app_metadata };
+        const infos  = { ...existant.user.user_metadata };
+        if (profil !== undefined)     droits.profil = profil;
+        if (actif !== undefined)      droits.actif = actif;
+        if (nomComplet !== undefined) infos.nom_complet = nomComplet;
 
-        const { error } = await adminClient.auth.admin.updateUserById(id, { user_metadata: meta });
+        const { error } = await adminClient.auth.admin.updateUserById(id, { app_metadata: droits, user_metadata: infos });
         if (error) return reponse({ error: erreurLisible(error) }, 400);
         return reponse({ ok: true });
       }

@@ -63,10 +63,8 @@ const Stock = (() => {
      ────────────────────────────────────────────────────────────── */
 
   /** Clé localStorage pour les modifications locales */
-  const CLE_LOCAL = 'lbf_stock_modifs';
 
   /** Clé localStorage pour les demandes d'attribution */
-  const CLE_DEMANDES = 'lbf_demandes';
 
   /** Densité acier (kg/dm³) pour calcul poids tôle */
   const DENSITE_ACIER = 7.85;
@@ -373,10 +371,7 @@ const Stock = (() => {
         _demandesToutes = demandes;
         _demandes = demandes.filter(d => d.statut === 'en_attente');
       } catch(e) {
-        const store = _chargerDemandes();
-        _demandCompteur = store.compteur || 0;
-        _demandesToutes = store.demandes;
-        _demandes = store.demandes.filter(d => d.statut === 'en_attente');
+        console.warn('[Stock] Demandes inaccessibles :', e);
       }
 
       // Charger les référentiels administrables
@@ -454,150 +449,11 @@ const Stock = (() => {
      ────────────────────────────────────────────────────────────── */
 
   /**
-   * Charge les modifications stockées en local
-   * @returns {Object} { barres: [], compteur: 0 }
-   */
-  function _chargerLocal() {
-    try {
-      const raw = localStorage.getItem(CLE_LOCAL);
-      return raw ? JSON.parse(raw) : { barres: [], compteur: 0 };
-    } catch (e) {
-      return { barres: [], compteur: 0 };
-    }
-  }
-
-  /**
-   * Sauvegarde les modifications locales
-   * @param {Object} local — { barres: [], compteur: 0 }
-   */
-  function _sauvegarderLocal(local) {
-    try {
-      localStorage.setItem(CLE_LOCAL, JSON.stringify(local));
-    } catch (e) {
-      console.error('Impossible de sauvegarder dans localStorage :', e);
-    }
-  }
-
-  /**
-   * Fusionne stock.json avec les modifications locales
-   * Les modifications locales priment (même id → local remplace JSON)
-   * Les nouveaux éléments locaux (id absent de JSON) sont ajoutés
-   * @param {Object} stockJson — données brutes de stock.json
-   * @returns {Object} données fusionnées
-   */
-  function _fusionnerAvecLocal(stockJson) {
-    const local = _chargerLocal();
-    if (!local.barres.length) return stockJson;
-
-    const fusion = { ...stockJson };
-
-    // Remplacer ou ajouter les barres locales
-    local.barres.forEach(barreLocale => {
-      const idx = fusion.barres.findIndex(b => b.id === barreLocale.id);
-      if (idx !== -1) {
-        fusion.barres[idx] = barreLocale; // remplacement
-      } else {
-        fusion.barres.push(barreLocale);  // nouvel ajout
-      }
-    });
-
-    // Mettre à jour le compteur si le local est plus grand
-    if (local.compteur > fusion.compteur) {
-      fusion.compteur = local.compteur;
-    }
-
-    return fusion;
-  }
-
-  /**
    * Génère un nouvel ID pour un profilé (PXXXX)
    * @returns {string}
    */
   function _genererIdBarre() {
-    const nums = _data.barres
-      .filter(b => b.id && /^P\d/.test(b.id))
-      .map(b => parseInt(b.id.slice(1).split('-')[0], 10))
-      .filter(n => !isNaN(n));
-    const max = nums.length ? Math.max(...nums) : 0;
-    return `P${String(max + 1).padStart(4, '0')}`;
-  }
-
-  // Génère PXXXX-1, PXXXX-2, ... pour les portions consommées issues de PXXXX
-  function _genererIdPortion(barreId) {
-    const prefix = barreId + '-';
-    const suffixes = _data.barres
-      .filter(b => b.id && b.id.startsWith(prefix))
-      .map(b => parseInt(b.id.slice(prefix.length), 10))
-      .filter(n => !isNaN(n));
-    const next = suffixes.length ? Math.max(...suffixes) + 1 : 1;
-    return `${barreId}-${next}`;
-  }
-
-  /**
-   * Génère un nouvel ID pour une tôle (TXXXX)
-   * @returns {string}
-   */
-  function _genererIdTole() {
-    const nums = _data.barres
-      .filter(b => b.id && /^T\d/.test(b.id))
-      .map(b => parseInt(b.id.slice(1).split('-')[0], 10))
-      .filter(n => !isNaN(n));
-    const max = nums.length ? Math.max(...nums) : 0;
-    return `T${String(max + 1).padStart(4, '0')}`;
-  }
-
-  /**
-   * Migration one-shot : BAR-XXXX → PXXXX, TOL-XXXX → TXXXX.
-   * À appeler une seule fois via la console : await Stock.migrerIds()
-   */
-  async function _migrerIds() {
-    const _newId = id => {
-      if (!id) return id;
-      if (/^BAR-/.test(id)) return 'P' + id.slice(4);
-      if (/^TOL-/.test(id)) return 'T' + id.slice(4);
-      return id;
-    };
-
-    const oldBarres = _data.barres.filter(b => /^(BAR|TOL)-/.test(b.id || ''));
-    if (!oldBarres.length) {
-      console.log('[Migration] Aucun ancien ID trouvé — rien à faire.');
-      return { ok: 0, err: 0 };
-    }
-
-    console.log(`[Migration] ${oldBarres.length} entrée(s) à renommer dans stock…`);
-    let ok = 0, err = 0;
-
-    for (const b of oldBarres) {
-      const newId = _newId(b.id);
-      try {
-        await window.SB.upsert(_tableStock(newId), { ...b, id: newId });
-        await window.SB.supprimer(_tableStock(b.id), b.id);
-        ok++;
-        console.log(`  ✓ ${b.id} → ${newId}`);
-      } catch(e) {
-        err++;
-        console.error(`  ✗ ${b.id} :`, e.message);
-      }
-    }
-
-    // Migrer id_barre dans les demandes
-    const oldDemandes = _demandes.filter(d => /^(BAR|TOL)-/.test(d.id_barre || ''));
-    for (const d of oldDemandes) {
-      const newIdBarre = _newId(d.id_barre);
-      try {
-        await window.SB.upsert('demandes', { ...d, id_barre: newIdBarre });
-        console.log(`  ✓ demande ${d.id} id_barre ${d.id_barre} → ${newIdBarre}`);
-      } catch(e) {
-        console.error(`  ✗ demande ${d.id} :`, e.message);
-      }
-    }
-
-    // Vider le cache localStorage (fallback offline)
-    try { localStorage.removeItem(CLE_LOCAL); } catch {}
-
-    console.log(`[Migration] Terminé : ${ok} renommé(s), ${err} erreur(s). Rechargement de la page…`);
-    if (!err) window.location.reload();
-    return { ok, err };
+    return CalculsStock.prochainsIds('P', _data.barres.map(b => b.id), 1)[0];
   }
 
   /**
@@ -613,73 +469,64 @@ const Stock = (() => {
     return typeof elementOuId === 'string' && elementOuId.startsWith('T') ? 'stock_toles' : 'stock';
   }
 
+  /** Prévient l'utilisateur qu'une écriture a échoué, puis interrompt l'opération en cours. */
+  function _echecEnregistrement(e) {
+    console.error('[Stock] Enregistrement refusé :', e);
+    const reseau = !navigator.onLine || /fetch|network|load failed/i.test(e.message);
+    _notif(reseau
+      ? 'Non enregistré — connexion interrompue, réessayez'
+      : `Non enregistré — ${e.message.replace(/^Erreur [^:]*: /, '')}`, 'erreur');
+    throw e;
+  }
+
+  /** Reporte en mémoire des lignes renvoyées par la base. */
+  function _integrerLignes(lignes) {
+    lignes.forEach(l => {
+      const idx = _data.barres.findIndex(b => b.id === l.id);
+      if (idx !== -1) _data.barres[idx] = l; else _data.barres.push(l);
+    });
+  }
+
   /**
-   * Persiste un élément (ajout ou modification) dans Supabase
-   * Fallback localStorage si Supabase indisponible
-   * @param {Object} element — objet barre ou tôle
+   * Enregistre un élément existant. Lève une erreur (déjà affichée) si la base refuse :
+   * rien n'est alors modifié à l'écran.
    */
   async function _persisterElement(element) {
-    // Mettre à jour _data en mémoire immédiatement
-    const idxData = _data.barres.findIndex(b => b.id === element.id);
-    if (idxData !== -1) {
-      _data.barres[idxData] = element;
-    } else {
-      _data.barres.push(element);
-    }
-
-    // Persister dans Supabase
     try {
       await window.SB.upsert(_tableStock(element), element);
-      return true; // ✅ sauvegardé en base
-    } catch(e) {
-      console.warn('[Stock] Supabase indisponible, fallback localStorage :', e);
-      // Fallback localStorage
-      const local = _chargerLocal();
-      const idx = local.barres.findIndex(b => b.id === element.id);
-      if (idx !== -1) { local.barres[idx] = element; } else { local.barres.push(element); }
-      _sauvegarderLocal(local);
-      return false; // ⚠ sauvegardé localement uniquement
-    }
+    } catch(e) { _echecEnregistrement(e); }
+    _integrerLignes([element]);
   }
 
   /**
-   * Charge les demandes d'attribution depuis localStorage
-   * @returns {Object} { demandes: [], compteur: 0 }
+   * Crée des éléments en une seule écriture (tout ou rien) et leur attribue un numéro.
+   * Si un autre utilisateur a pris le numéro entre-temps, relit la base et recommence.
+   * @returns {Promise<Array>} éléments créés, dans l'ordre
    */
-  function _chargerDemandes() {
-    try {
-      const raw = localStorage.getItem(CLE_DEMANDES);
-      return raw ? JSON.parse(raw) : { demandes: [], compteur: 0 };
-    } catch (e) {
-      return { demandes: [], compteur: 0 };
-    }
-  }
-
-  /**
-   * Persiste une demande d'attribution dans Supabase
-   * Fallback localStorage si Supabase indisponible
-   * @param {Object} demande
-   */
-  async function _persisterDemande(demande) {
-    try {
-      await window.SB.upsert('demandes', demande);
-      // Synchroniser le compteur localStorage pour la cohérence offline
+  async function _creerElements(elements) {
+    const table   = _tableStock(elements[0]);
+    const prefixe = table === 'stock_toles' ? 'T' : 'P';
+    let ids = _data.barres.map(b => b.id);
+    for (let essai = 1; ; essai++) {
+      const nouveaux = CalculsStock.prochainsIds(prefixe, ids, elements.length);
+      const lignes   = elements.map((el, i) => ({ ...el, id: nouveaux[i] }));
       try {
-        const store = _chargerDemandes();
-        store.compteur = _demandCompteur;
-        localStorage.setItem(CLE_DEMANDES, JSON.stringify(store));
-      } catch {}
-      return true; // ✅ sauvegardé en base
-    } catch(e) {
-      console.warn('[Stock] Supabase indisponible, fallback localStorage demande :', e);
-      const store = _chargerDemandes();
-      store.demandes.push(demande);
-      store.compteur = _demandCompteur;
-      try { localStorage.setItem(CLE_DEMANDES, JSON.stringify(store)); } catch {}
-      return false; // ⚠ sauvegardé localement uniquement
+        await window.SB.insererPlusieurs(table, lignes);
+        _integrerLignes(lignes);
+        return lignes;
+      } catch(e) {
+        if (e.code !== '23505' || essai === 5) _echecEnregistrement(e);
+        ids = (await window.SB.lire(table).catch(_echecEnregistrement)).map(b => b.id);
+      }
     }
   }
 
+  /** Exécute une opération de stock côté base (tout ou rien) et reporte le résultat en mémoire. */
+  async function _operationStock(fonction, params) {
+    try {
+      _integrerLignes(await window.SB.rpc(fonction, params));
+    } catch(e) { _echecEnregistrement(e); }
+  }
 
   /* ──────────────────────────────────────────────────────────────
      VISIBILITÉ DES COLONNES
@@ -1539,97 +1386,55 @@ const Stock = (() => {
      SYNTHÈSE
      ────────────────────────────────────────────────────────────── */
 
-  /**
-   * Regroupe des lignes de sorties tôles par chantier (trié alpha), puis par
-   * épaisseur croissante au sein de chaque chantier, avec une ligne de
-   * sous-total (quantité + poids) à la fin de chaque groupe.
-   * @param {Array} lignes — éléments { tole, qte, chantier, operateur, date_operation, barre_id }
-   * @returns {{ rowsHtml: string, totalPoids: number, totalQte: number }}
-   */
-  function _lignesSortiesGroupeesHtml(lignes) {
-    const NB_COLS = 8; // Date, Référence, Type, Épaisseur, Dimensions, Qté, Poids, Opérateur
+  /** Lignes HTML du récapitulatif des sorties (communes à l'écran et au PDF). */
+  function _htmlSortiesToles() {
+    const NB_COLS = 8;
+    const kg = v => `${(Math.round(v * 10) / 10).toLocaleString('fr-FR')} kg`;
+    const epLabel = ep => ep == null ? 'Tôle supprimée' : `${_e(String(ep))} mm`;
+    const { chantiers, epaisseurs, total } =
+      CalculsStock.regrouperSorties(_synSortiesCache || [], _data.barres.filter(b => b.categorie === 'tole'), _labelChantier);
 
-    const avecPoids = lignes.map(l => {
-      const t     = l.tole;
-      const poids = t ? (t.poids_unitaire_kg || 0) * l.qte : 0;
-      return { ...l, poids };
-    });
-
-    const parCh = {};
-    avecPoids.forEach(l => {
-      const ch = l.chantier || '—';
-      (parCh[ch] = parCh[ch] || []).push(l);
-    });
-    const chantiers = Object.keys(parCh).sort((a, b) =>
-      (_labelChantier(a) || a).localeCompare(_labelChantier(b) || b, 'fr'));
-
-    const parEpaisseurGen = {}; // épaisseur → { qte, poids } — tous chantiers confondus
-    let rowsHtml = '';
-    let totalPoidsGen = 0, totalQteGen = 0;
-
-    chantiers.forEach((ch, idx) => {
-      const groupe = [...parCh[ch]].sort((a, b) => (a.tole?.epaisseur_mm || 0) - (b.tole?.epaisseur_mm || 0));
-      let sousPoids = 0, sousQte = 0;
-
-      rowsHtml += `<tr class="syn-chantier-head">
-        <td colspan="${NB_COLS}" style="background:#222;color:#fff;font-weight:bold;padding:6px 8px">${_e(_labelChantier(ch) || ch)}</td>
-      </tr>`;
-
-      groupe.forEach(l => {
-        const t         = l.tole;
-        const typeLabel = t ? (_LABEL_TYPE_TOLE[t.type_tole] || t.type_tole || '') : '';
-        const dim       = t ? `${t.largeur_mm}×${t.longueur_mm} mm` : '—';
-        const ep        = t ? t.epaisseur_mm : null;
-        sousPoids += l.poids;
-        sousQte   += l.qte;
-        if (ep != null) {
-          if (!parEpaisseurGen[ep]) parEpaisseurGen[ep] = { qte: 0, poids: 0 };
-          parEpaisseurGen[ep].qte   += l.qte;
-          parEpaisseurGen[ep].poids += l.poids;
-        }
-        rowsHtml += `<tr>
-          <td>${_fmtDate(l.date_operation)}</td>
-          <td>${_e(l.barre_id)}</td>
-          <td>${t ? _badgeTypeTole(t.type_tole) : ''} ${_e(typeLabel)}</td>
-          <td class="r">${ep != null ? _e(String(ep)) + ' mm' : '—'}</td>
-          <td>${_e(dim)}</td>
-          <td class="r">${l.qte}</td>
-          <td class="r">${Math.round(l.poids * 10) / 10} kg</td>
-          <td>${_e(l.operateur || '—')}</td>
-        </tr>`;
-      });
-
-      rowsHtml += `<tr class="syn-sous-total" style="background:#f0f0f0;font-weight:bold">
-        <td colspan="5">Sous-total — ${_e(_labelChantier(ch) || ch)}</td>
-        <td class="r">${sousQte}</td>
-        <td class="r">${Math.round(sousPoids * 10) / 10} kg</td>
+    const rowsHtml = chantiers.map(c => `
+      <tr class="syn-chantier-head">
+        <td colspan="${NB_COLS}" style="background:#222;color:#fff;font-weight:bold;padding:6px 8px">${_e(c.nom)}</td>
+      </tr>
+      ${c.lignes.map(l => `<tr>
+        <td>${_fmtDate(l.date_operation)}</td>
+        <td>${_e(l.barre_id)}</td>
+        <td>${_badgeTypeTole(l.tole?.type_tole)}</td>
+        <td class="r">${epLabel(l.tole?.epaisseur_mm)}</td>
+        <td>${l.tole ? `${l.tole.largeur_mm}×${l.tole.longueur_mm} mm` : '—'}</td>
+        <td class="r">${l.qte}</td>
+        <td class="r">${kg(l.poids)}</td>
+        <td>${_e(l.operateur || '—')}</td>
+      </tr>`).join('')}
+      <tr class="syn-sous-total" style="background:#f0f0f0;font-weight:bold">
+        <td colspan="5">Sous-total — ${_e(c.nom)}</td>
+        <td class="r">${c.qte}</td>
+        <td class="r">${kg(c.poids)}</td>
         <td></td>
-      </tr>`;
+      </tr>`).join(`<tr class="syn-espace"><td colspan="${NB_COLS}" style="border:none;padding:6px 0"></td></tr>`);
 
-      if (idx < chantiers.length - 1) {
-        rowsHtml += `<tr class="syn-espace"><td colspan="${NB_COLS}" style="border:none;padding:6px 0"></td></tr>`;
-      }
+    const recapHtml = epaisseurs.length ? epaisseurs.map(e =>
+      `<tr><td>${epLabel(e.epaisseur)}</td><td class="r">${e.qte}</td><td class="r">${kg(e.poids)}</td></tr>`).join('') + `
+      <tr class="syn-sous-total" style="background:#f0f0f0;font-weight:bold">
+        <td>Total</td><td class="r">${total.qte}</td><td class="r">${kg(total.poids)}</td>
+      </tr>` : '';
 
-      totalPoidsGen += sousPoids;
-      totalQteGen   += sousQte;
-    });
-
-    const recapEpaisseurHtml = Object.entries(parEpaisseurGen)
-      .sort((a, b) => parseFloat(a[0]) - parseFloat(b[0]))
-      .map(([ep, d]) => `<tr><td>${_e(ep)} mm</td><td class="r">${d.qte}</td><td class="r">${Math.round(d.poids * 10) / 10} kg</td></tr>`)
-      .join('');
-
-    return { rowsHtml, totalPoids: totalPoidsGen, totalQte: totalQteGen, recapEpaisseurHtml, nbCols: NB_COLS };
+    const nb = _synSortiesCache?.length || 0;
+    const resume = `${nb} sortie${nb > 1 ? 's' : ''} · ${total.qte} pièce${total.qte > 1 ? 's' : ''} · ${kg(total.poids)}`;
+    return {
+      rowsHtml: rowsHtml || `<tr><td colspan="${NB_COLS}" style="color:#aaa;text-align:center;padding:14px">Aucune sortie sur cette période</td></tr>`,
+      recapHtml, resume,
+    };
   }
 
   async function _chargerSortiesToles() {
     if (!_synSortiesDebut || !_synSortiesFin) return;
     _synSortiesChargement = true;
     try {
-      const debutInclusif = new Date(_synSortiesDebut + 'T00:00:00');
-      const finExclusive  = new Date(_synSortiesFin + 'T00:00:00');
-      finExclusive.setDate(finExclusive.getDate() + 1);
-      const rows = await window.SB.lireSortiesToles(debutInclusif.toISOString(), finExclusive.toISOString());
+      const { debut, finExclusive } = CalculsStock.bornesPeriode(_synSortiesDebut, _synSortiesFin);
+      const rows = await window.SB.lireSortiesToles(debut, finExclusive);
       _synSortiesCache = rows || [];
     } catch(e) {
       console.error('[Stock] Erreur chargement sorties tôles :', e);
@@ -2440,8 +2245,8 @@ const Stock = (() => {
     const _contenuSorties = () => {
       const today = new Date();
       const premierDuMois = new Date(today.getFullYear(), today.getMonth(), 1);
-      if (!_synSortiesDebut) _synSortiesDebut = premierDuMois.toISOString().slice(0, 10);
-      if (!_synSortiesFin)   _synSortiesFin   = today.toISOString().slice(0, 10);
+      if (!_synSortiesDebut) _synSortiesDebut = CalculsStock.dateLocale(premierDuMois);
+      if (!_synSortiesFin)   _synSortiesFin   = CalculsStock.dateLocale(today);
 
       const toolbarHtml = `
         <div class="syn-card" style="padding:10px 12px;margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -2456,38 +2261,29 @@ const Stock = (() => {
         return toolbarHtml + `<div class="syn-card" style="padding:24px;text-align:center;color:#aaa;font-style:italic">Chargement des sorties…</div>`;
       }
 
-      const lignes = _synSortiesCache.map(l => {
-        const tole = barres.find(b => b.id === l.barre_id) || null;
-        const qte  = Math.abs((l.longueur_avant_m || 0) - (l.longueur_apres_m || 0)) || 1;
-        return { ...l, tole, qte };
-      });
-
-      const { rowsHtml, totalPoids, totalQte, recapEpaisseurHtml, nbCols } = _lignesSortiesGroupeesHtml(lignes);
+      const { rowsHtml, recapHtml, resume } = _htmlSortiesToles();
 
       return `
         ${toolbarHtml}
         <div class="syn-card syn-card-tbl">
           <div style="padding:7px 12px;background:#f7f7f7;border-bottom:1px solid #e8e8e8;font-size:12px;color:#888">
-            ${lignes.length} sortie${lignes.length !== 1 ? 's' : ''} · ${totalQte} pièce${totalQte !== 1 ? 's' : ''} · ${Math.round(totalPoids * 10) / 10} kg
+            ${resume}
           </div>
           <table class="syn-table" style="width:100%">
             <thead><tr>
               <th>Date</th><th>Référence</th><th>Type</th><th class="r">Épaisseur</th><th>Dimensions</th>
               <th class="r">Qté</th><th class="r">Poids</th><th>Opérateur</th>
             </tr></thead>
-            <tbody>${rowsHtml || `<tr><td colspan="${nbCols}" style="color:#aaa;text-align:center;padding:14px">Aucune sortie sur cette période</td></tr>`}</tbody>
+            <tbody>${rowsHtml}</tbody>
           </table>
         </div>
-        ${recapEpaisseurHtml ? `
+        ${recapHtml ? `
         <div class="syn-card syn-card-tbl" style="margin-top:12px;max-width:360px">
           <div style="padding:7px 12px;background:#f7f7f7;border-bottom:1px solid #e8e8e8;font-size:12px;font-weight:bold;color:#444">Récapitulatif par épaisseur — tous chantiers</div>
           <table class="syn-table" style="width:100%">
             <thead><tr><th>Épaisseur</th><th class="r">Qté</th><th class="r">Poids</th></tr></thead>
             <tbody>
-              ${recapEpaisseurHtml}
-              <tr class="syn-sous-total" style="background:#f0f0f0;font-weight:bold">
-                <td>Total</td><td class="r">${totalQte}</td><td class="r">${Math.round(totalPoids * 10) / 10} kg</td>
-              </tr>
+              ${recapHtml}
             </tbody>
           </table>
         </div>` : ''}
@@ -2504,8 +2300,6 @@ const Stock = (() => {
     });
     const btnBilan = document.getElementById('syn-btn-bilan');
     if (btnBilan) btnBilan.style.display = adminSyn ? '' : 'none';
-    const btnImprSynTole = document.getElementById('btn-imprimer-synthese-toles');
-    if (btnImprSynTole) btnImprSynTole.style.display = _synTab === 'toles' ? '' : 'none';
 
     zone.innerHTML = `<div class="syn-page">${
       _synTab === 'bilan'   ? _contenuBilan()   :
@@ -2519,7 +2313,7 @@ const Stock = (() => {
   function _appliquerFiltreChBilan(zone) {
     const allRows = [...zone.querySelectorAll('tr[data-bilan-ch]')];
     const fmt  = v => (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
-    const fmtT = v => !v ? '—' : (Math.round(v * 10) / 10).toFixed(1).replace('.', ',') + ' t';
+    const fmtT = CalculsStock.formatPoids;
 
     let n = 0, totals = [0, 0, 0, 0, 0, 0, 0, 0];
     allRows.forEach(tr => {
@@ -2587,7 +2381,7 @@ const Stock = (() => {
     const pAff      = affectes.reduce((s, b) => s + _poidsEffectifProfil(b), 0);
 
     const f2  = v => (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
-    const fP  = v => !v ? '—' : (Math.round(v * 10) / 10).toFixed(1).replace('.', ',') + ' t';
+    const fP  = CalculsStock.formatPoids;
     const date = new Date().toLocaleString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const perimetre = _synProfilsTous ? 'Tous (disponibles + affectés)' : 'Disponibles uniquement';
 
@@ -2671,6 +2465,7 @@ const Stock = (() => {
     const affectes = barres.filter(b => b.categorie === 'tole' && b.statut === 'valide' && b.disponibilite === 'affecte');
     const actives  = barres.filter(b => b.categorie === 'tole' && b.statut !== 'archivee');
 
+    const nbPieces = arr => arr.reduce((s, b) => s + (b.quantite || 1), 0);
     const surfDispo = dispo.reduce((s, b) => s + _surfaceTole(b) * (b.quantite || 1), 0);
     const surfAff   = affectes.reduce((s, b) => s + _surfaceTole(b) * (b.quantite || 1), 0);
     const pDispo    = dispo.reduce((s, b) => s + (b.poids_total_kg || 0), 0);
@@ -2688,14 +2483,14 @@ const Stock = (() => {
     const lignesEp = Object.entries(parEp).sort((a, b) => parseFloat(a[0]) - parseFloat(b[0]));
 
     const f2  = v => (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
-    const fP  = v => !v ? '—' : (Math.round(v * 10) / 10).toFixed(1).replace('.', ',') + ' t';
+    const fP  = CalculsStock.formatPoids;
     const date = new Date().toLocaleString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
     const rowsHtml = lignesEp.map(([ep, d]) => {
       const seuil  = _seuils[ep] || 0;
       const alerte = seuil > 0 && d.surface < seuil;
       const types  = [...d.types].map(t => _LABEL_TYPE_TOLE[t] || t).join(', ');
-      return `<tr${alerte ? ' style="background:#fff0f0"' : ''}>
+      return `<tr${alerte ? ' class="alerte"' : ''}>
         <td style="padding:4px 8px;font-weight:bold">${_e(String(ep))} mm
           ${types ? `<span style="font-weight:normal;color:#666;font-size:11px"> (${_e(types)})</span>` : ''}
         </td>
@@ -2703,7 +2498,7 @@ const Stock = (() => {
         <td style="text-align:right;padding:4px 8px">${f2(d.surface)} m²</td>
         <td style="text-align:right;padding:4px 8px">${fP(d.poids)}</td>
         <td style="text-align:right;padding:4px 8px;color:#aaa">${seuil > 0 ? f2(seuil)+' m²' : '—'}</td>
-        <td style="text-align:center;padding:4px 8px;font-size:11px">${alerte ? '⚠ Bas' : '✓ OK'}</td>
+        <td style="text-align:center;padding:4px 8px;font-size:11px">${alerte ? '⚠ À réappro.' : '✓ OK'}</td>
       </tr>`;
     }).join('');
 
@@ -2719,7 +2514,8 @@ const Stock = (() => {
     const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <title>Synthèse Tôles — LBF</title>
 <style>
-  *{box-sizing:border-box;margin:0;padding:0}
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  tr.alerte td{background:#fdd;color:#c0392b !important;font-weight:bold}
   body{font-family:Arial,sans-serif;font-size:12px;color:#222;padding:20px 28px}
   h2{font-size:13px;font-weight:bold;margin:16px 0 6px;border-bottom:1px solid #ddd;padding-bottom:3px}
   table{width:100%;border-collapse:collapse;margin-bottom:14px}
@@ -2744,16 +2540,16 @@ const Stock = (() => {
 <table>
   <thead><tr><th>Statut</th><th class="r">Tôles</th><th class="r">Surface</th><th class="r">Poids</th></tr></thead>
   <tbody>
-    <tr><td>Disponible</td><td style="text-align:right">${dispo.length}</td><td style="text-align:right">${f2(surfDispo)} m²</td><td style="text-align:right">${fP(pDispo)}</td></tr>
-    <tr><td>Affecté chantier</td><td style="text-align:right">${affectes.length}</td><td style="text-align:right">${f2(surfAff)} m²</td><td style="text-align:right">${fP(pAff)}</td></tr>
-    <tr class="kpi-tot"><td>Total</td><td style="text-align:right">${dispo.length+affectes.length}</td><td style="text-align:right">${f2(surfDispo+surfAff)} m²</td><td style="text-align:right">${fP(pDispo+pAff)}</td></tr>
+    <tr><td>Disponible</td><td style="text-align:right">${nbPieces(dispo)}</td><td style="text-align:right">${f2(surfDispo)} m²</td><td style="text-align:right">${fP(pDispo)}</td></tr>
+    <tr><td>Affecté chantier</td><td style="text-align:right">${nbPieces(affectes)}</td><td style="text-align:right">${f2(surfAff)} m²</td><td style="text-align:right">${fP(pAff)}</td></tr>
+    <tr class="kpi-tot"><td>Total</td><td style="text-align:right">${nbPieces(dispo)+nbPieces(affectes)}</td><td style="text-align:right">${f2(surfDispo+surfAff)} m²</td><td style="text-align:right">${fP(pDispo+pAff)}</td></tr>
   </tbody>
 </table>
 <h2>Par épaisseur</h2>
 <table>
   <thead><tr>
     <th>Épaisseur / Type</th><th class="r">Qté</th><th class="r">Surface en stock</th>
-    <th class="r">Poids</th><th class="r">Seuil alerte</th><th style="text-align:center;width:52px">État</th>
+    <th class="r">Poids</th><th class="r">Seuil alerte</th><th style="text-align:center;width:90px">État</th>
   </tr></thead>
   <tbody>
     ${rowsHtml || '<tr><td colspan="6" style="color:#aaa;text-align:center;padding:10px">Aucune tôle active</td></tr>'}
@@ -2783,7 +2579,7 @@ const Stock = (() => {
     const surfTole  = b => _surfaceTole(b) * (b.quantite || 1);
     const poidsTole = b => b.poids_total_kg || 0;
     const f2   = v => (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
-    const fP   = v => !v ? '—' : (Math.round(v * 10) / 10).toFixed(1).replace('.', ',') + ' t';
+    const fP   = CalculsStock.formatPoids;
     const nilD = '—';
     const date = new Date().toLocaleString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -3045,7 +2841,7 @@ ${sections}
     const surfTole  = b => _surfaceTole(b) * (b.quantite || 1);
     const poidsTole = b => b.poids_total_kg || 0;
     const f2   = v => (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
-    const fP   = v => !v ? '—' : (Math.round(v * 10) / 10).toFixed(1).replace('.', ',') + ' t';
+    const fP   = CalculsStock.formatPoids;
     const nilD = '—';
 
     const ch    = _bilanChantier;
@@ -3752,7 +3548,7 @@ ${hasT ? `
       ? (valeur ? 'AFFECTATION' : 'RETOUR')
       : 'MODIFICATION';
 
-    let n = 0;
+    let n = 0, echecs = 0;
     for (const id of ids) {
       const barre = _parId(id);
       if (!barre) continue;
@@ -3780,13 +3576,13 @@ ${hasT ? `
           details || null
         );
         n++;
-      } catch {}
+      } catch { echecs++; }
     }
 
     _selectionIds.clear();
     _majBarreSelection();
     _filtrer();
-    _notif(`${n} barre(s) mise(s) à jour.`, 'succes');
+    _notif(`${n} barre(s) mise(s) à jour.` + (echecs ? ` ${echecs} non enregistrée(s).` : ''), echecs ? 'erreur' : 'succes');
   }
 
   function _attacherEvenements() {
@@ -4869,8 +4665,8 @@ ${hasT ? `
     }
 
     const session = Auth.getSession();
-    let toutEnLigne = true;
     const resumeLignes = [];
+    const aCreer = [];
     const fournisseursPris = new Set();
 
     for (const l of lignes) {
@@ -4888,11 +4684,8 @@ ${hasT ? `
       const poidsBarre = poidsml > 0 ? Math.round(longueur * poidsml * 10) / 10 : null;
 
       if (fournisseur) fournisseursPris.add(fournisseur);
-      const idsLigne = [];
       for (let i = 0; i < qte; i++) {
-        const nouvelleId = (i === 0 && l.dataset.idPrevu) ? l.dataset.idPrevu : _genererIdBarre();
-        const barre = {
-            id: nouvelleId,
+        aCreer.push({
             categorie: 'profil',
             section_type: type,
             designation: desig,
@@ -4910,21 +4703,22 @@ ${hasT ? `
             date_ajout: _dateAujourdhui(),
             ajoute_par: session?.identifiant || 'inconnu',
             commentaire,
-          };
-          const enLigne = await _persisterElement(barre);
-          if (!enLigne) toutEnLigne = false;
-          await _enregistrerHistorique(nouvelleId, 'ENTREE', null, longueur, null, session?.identifiant || null, null, commentaire || null, lieu || null);
-          idsLigne.push(nouvelleId);
+        });
       }
-      resumeLignes.push({ type, desig, classe, longueur, qte, ids: idsLigne });
+      resumeLignes.push({ type, desig, classe, longueur, qte });
     }
+
+    const crees = await _creerElements(aCreer);
+    for (const b of crees) {
+      await _enregistrerHistorique(b.id, 'ENTREE', null, b.longueur_m, null, session?.identifiant || null, null, b.commentaire || null, b.lieu_stockage || null);
+    }
+    let rang = 0;
+    resumeLignes.forEach(r => { r.ids = crees.slice(rang, rang += r.qte).map(b => b.id); });
 
     _fermerModale('m-ajout-profil');
     _peuplerFiltres();
     _filtrer();
     _majBanniereRecents();
-
-    if (!toutEnLigne) _notif('⚠ Sauvegarde en mode hors ligne — données non synchronisées', 'alerte');
 
     const enteteParts = [];
     if (lieu) enteteParts.push(`Rangement : <strong>${_e(lieu)}</strong>`);
@@ -4963,7 +4757,7 @@ ${hasT ? `
 
     // Résumé par ligne pour affichage post-soumission
     const resumeLignes = [];
-    let toutEnLigne = true;
+    const aCreer = [];
 
     for (const ligne of lignes) {
       const type     = ligne.querySelector('.inv-type')?.value?.trim();
@@ -4977,13 +4771,10 @@ ${hasT ? `
       const dims    = _getDims(type, desig);
       const poidsml = dims?.pml || 0;
 
-      const idsLigne = [];
       for (let i = 0; i < qte; i++) {
-        const nouvelleId = _genererIdBarre();
         const poidsBarre = poidsml > 0 ? Math.round(longueur * poidsml * 10) / 10 : null;
 
-        const barre = {
-          id: nouvelleId,
+        aCreer.push({
           categorie: 'profil',
           section_type: type,
           designation: desig,
@@ -5001,23 +4792,23 @@ ${hasT ? `
           date_ajout: _dateAujourdhui(),
           ajoute_par: session?.identifiant || 'inconnu',
           commentaire: '',
-        };
-
-        const ok = await _persisterElement(barre);
-        if (!ok) toutEnLigne = false;
-        await _enregistrerHistorique(nouvelleId, 'ENTREE', null, longueur, chantier || null, session?.identifiant || null, null, refCmd || null, barre.lieu_stockage || null);
-        idsLigne.push(nouvelleId);
+        });
       }
 
-      resumeLignes.push({ type, desig, classe, chantier, longueur, qte, ids: idsLigne });
+      resumeLignes.push({ type, desig, classe, chantier, longueur, qte });
     }
+
+    const crees = await _creerElements(aCreer);
+    for (const b of crees) {
+      await _enregistrerHistorique(b.id, 'ENTREE', null, b.longueur_m, b.chantier_affectation, session?.identifiant || null, null, b.ref_commande, b.lieu_stockage || null);
+    }
+    let rang = 0;
+    resumeLignes.forEach(r => { r.ids = crees.slice(rang, rang += r.qte).map(b => b.id); });
 
     _fermerModale('m-ajout-profil');
     _peuplerFiltres();
     _filtrer();
     _majBanniereRecents();
-
-    if (!toutEnLigne) _notif('⚠ Sauvegarde en mode hors ligne — données non synchronisées', 'alerte');
 
     // Afficher le résumé interactif
     const chantiersPris = [...new Set(resumeLignes.map(l => l.chantier).filter(Boolean))];
@@ -5623,10 +5414,8 @@ ${hasT ? `
 
     const poidsU = Math.round(((ep/1000)*(lrg/1000)*(lng/1000)*7850)*10)/10;
     const poidsT = Math.round(poidsU * qty * 10) / 10;
-    const nouvelleId = _genererIdTole();
 
     const tole = {
-      id: nouvelleId,
       categorie: 'tole',
       type_tole: type,
       classe_acier: classe,
@@ -5648,7 +5437,7 @@ ${hasT ? `
       commentaire
     };
 
-    const enLigne = await _persisterElement(tole);
+    const [{ id: nouvelleId }] = await _creerElements([tole]);
     await _enregistrerHistoriqueTole(nouvelleId, 'ENTREE', null, qty, chantier || null, session?.identifiant || null, commentaire || null, lieu || null);
     _fermerModale('m-ajout-tole');
     _peuplerFiltres();
@@ -5656,7 +5445,7 @@ ${hasT ? `
     _majBanniereRecents();
     _majAlerteSeuil();
 
-    _notif(`Tôle ${ep}mm (${_LABEL_TYPE_TOLE[type] || type}) ajoutée (${nouvelleId})` + (enLigne ? '' : ' — ⚠ mode hors ligne'), enLigne ? 'succes' : 'alerte');
+    _notif(`Tôle ${ep}mm (${_LABEL_TYPE_TOLE[type] || type}) ajoutée (${nouvelleId})`, 'succes');
   }
 
 
@@ -5783,99 +5572,19 @@ ${hasT ? `
     if (utilisee <= 0) return _signalerErreur(m, '#ub-longueur', 'La longueur utilisée doit être > 0');
     if (restante < 0)  return _signalerErreur(m, '#ub-longueur', `Longueur max : ${barre.longueur_m} m`);
 
-    const session   = Auth.getSession();
-    const operateur = session?.identifiant || null;
-
-    let chantier        = null;
-    let chuteDispo      = 'disponible';
-    let chuteAffectation = null;
-
+    let chantier          = null;
+    let garderAffectation = false;
     if (barre.disponibilite === 'disponible') {
       chantier = m.querySelector('#ub-chantier')?.value?.trim();
       if (!chantier) return _signalerErreur(m, '#ub-chantier-picker', 'Le chantier est requis');
-      chuteDispo       = 'disponible';
-      chuteAffectation = null;
-    } else if (barre.disponibilite === 'affecte') {
-      chantier = barre.chantier_affectation;
-      const chuteOpt = m.querySelector('input[name="ub-chute"]:checked')?.value || 'chantier';
-      if (chuteOpt === 'chantier') {
-        chuteDispo       = 'affecte';
-        chuteAffectation = barre.chantier_affectation;
-      } else {
-        chuteDispo       = 'disponible';
-        chuteAffectation = null;
-      }
-    }
-
-    const estArchivage = restante === 0;
-    const poidsml      = barre.poids_ml || 0;
-    const poidsChute   = poidsml > 0 ? Math.round(restante  * poidsml * 10) / 10 : barre.poids_barre_kg;
-    const poidsUti     = poidsml > 0 ? Math.round(utilisee  * poidsml * 10) / 10 : null;
-
-    if (estArchivage) {
-      // Barre entièrement consommée — on archive en place avec le chantier pour le bilan
-      await _persisterElement({
-        ...barre,
-        longueur_m:           utilisee,
-        disponibilite:        'disponible',
-        chantier_affectation: chantier,
-        statut:               'archivee',
-        date_modif:           _dateAujourdhui(),
-        modifie_par:          operateur || 'inconnu',
-      });
-      await _enregistrerHistorique(
-        barre.id, 'ARCHIVAGE',
-        barre.longueur_m, 0,
-        chantier, operateur, null,
-        `Utilisé entièrement ${utilisee.toFixed(2)} m`,
-        barre.lieu_stockage || null
-      );
     } else {
-      // Consommation partielle — suffixe incrémental sur l'ID d'origine (BAR-0042-1, -2, ...)
-      const consId = _genererIdPortion(barre.id);
-
-      // La barre originale devient la chute
-      await _persisterElement({
-        ...barre,
-        longueur_m:           restante,
-        poids_barre_kg:       poidsChute,
-        disponibilite:        chuteDispo,
-        chantier_affectation: chuteAffectation,
-        statut:               'valide',
-        valide_par:           operateur,
-        date_validation:      _dateAujourdhui(),
-        date_modif:           _dateAujourdhui(),
-        modifie_par:          operateur || 'inconnu',
-      });
-
-      // Nouvelle entrée archivée pour la portion consommée (visible dans le bilan)
-      await _persisterElement({
-        ...barre,
-        id:                   consId,
-        longueur_m:           utilisee,
-        poids_barre_kg:       poidsUti,
-        disponibilite:        'disponible',
-        chantier_affectation: chantier,
-        statut:               'archivee',
-        date_modif:           _dateAujourdhui(),
-        modifie_par:          operateur || 'inconnu',
-      });
-
-      await _enregistrerHistorique(
-        barre.id, 'SORTIE',
-        barre.longueur_m, restante,
-        chantier, operateur, null,
-        `Utilisé ${utilisee.toFixed(2)} m → portion archivée sous ${consId}`,
-        barre.lieu_stockage || null
-      );
-      await _enregistrerHistorique(
-        consId, 'ARCHIVAGE',
-        utilisee, 0,
-        chantier, operateur, null,
-        `Issu de ${barre.id} — ${utilisee.toFixed(2)} m consommés`,
-        barre.lieu_stockage || null
-      );
+      garderAffectation = (m.querySelector('input[name="ub-chute"]:checked')?.value || 'chantier') === 'chantier';
     }
+
+    const estArchivage = Math.abs(restante) < 0.0005;
+    await _operationStock('utiliser_barre', {
+      p_id: barre.id, p_utilisee: utilisee, p_chantier: chantier, p_garder_affectation: garderAffectation,
+    });
 
     _fermerModale('m-utiliser-barre');
     _utiliserBarreId = null;
@@ -5956,95 +5665,12 @@ ${hasT ? `
       if (chuteLng > tole.longueur_mm) return _signalerErreur(m, '#st-chute-lng', `Longueur max : ${tole.longueur_mm} mm (tôle d'origine)`);
     }
 
-    const session = Auth.getSession();
-    const operateur = session?.identifiant || null;
     const nouvelleQty = tole.quantite - qtySortie;
-
-    // sortieId sera défini dans le bloc else et réutilisé pour la chute
-    let sortieId = null;
-
-    // 1 — Mettre à jour la tôle d'origine
-    if (nouvelleQty <= 0) {
-      // Archiver si plus rien en stock — enregistrer le chantier consommateur
-      try {
-        await window.SB.mettreAJour('stock_toles', _sortieToleId, { quantite: 0, statut: 'archivee', chantier_affectation: chantierDest });
-      } catch(e) { /* hors ligne */ }
-      const b = _data.barres.find(x => x.id === _sortieToleId);
-      if (b) { b.quantite = 0; b.statut = 'archivee'; b.chantier_affectation = chantierDest; }
-      await _enregistrerHistoriqueTole(_sortieToleId, 'SORTIE',   tole.quantite, qtySortie,   chantierDest, operateur, null, tole.lieu_stockage || null);
-      await _enregistrerHistoriqueTole(_sortieToleId, 'ARCHIVAGE', qtySortie,    0,            chantierDest, operateur, null, tole.lieu_stockage || null);
-    } else {
-      const poidsT = Math.round(tole.poids_unitaire_kg * nouvelleQty * 10) / 10;
-      try {
-        await window.SB.mettreAJour('stock_toles', _sortieToleId, { quantite: nouvelleQty, poids_total_kg: poidsT });
-      } catch(e) { /* hors ligne */ }
-      const b = _data.barres.find(x => x.id === _sortieToleId);
-      if (b) { b.quantite = nouvelleQty; b.poids_total_kg = poidsT; }
-
-      // Créer une entrée individuelle par pièce consommée (TOL-XXXX-1, TOL-XXXX-2, ...)
-      for (let i = 0; i < qtySortie; i++) {
-        sortieId = _genererIdPortion(tole.id);
-        await _persisterElement({
-          id: sortieId,
-          categorie: 'tole',
-          type_tole: tole.type_tole,
-          epaisseur_mm: tole.epaisseur_mm,
-          largeur_mm: tole.largeur_mm,
-          longueur_mm: tole.longueur_mm,
-          quantite: 1,
-          is_chute: false,
-          ref_commande: tole.ref_commande || null,
-          seuil_surface_m2: null,
-          poids_unitaire_kg: tole.poids_unitaire_kg,
-          poids_total_kg: tole.poids_unitaire_kg,
-          chantier_origine: tole.chantier_origine || null,
-          chantier_affectation: chantierDest,
-          lieu_stockage: tole.lieu_stockage,
-          disponibilite: 'disponible',
-          statut: 'archivee',
-          date_ajout: tole.date_ajout,
-          ajoute_par: tole.ajoute_par || operateur || 'inconnu',
-          valide_par: operateur,
-          date_validation: _dateAujourdhui(),
-          commentaire: `1 pièce consommée → chantier ${chantierDest} (issu de ${_sortieToleId})`
-        });
-      }
-      await _enregistrerHistoriqueTole(_sortieToleId, 'SORTIE', tole.quantite, nouvelleQty, chantierDest, operateur, null, tole.lieu_stockage || null);
-    }
-
-    // 2 — Créer la chute si demandée
-    // L'ID est rattaché hiérarchiquement à la portion consommée (ou au parent si tout consommé)
-    if (avecChute) {
-      const sourceId = sortieId || _sortieToleId;
-      const poidsU   = Math.round(((tole.epaisseur_mm/1000)*(chuteLrg/1000)*(chuteLng/1000)*7850)*10)/10;
-      const chuteId  = _genererIdPortion(sourceId);
-      const chuteObj = {
-        id: chuteId,
-        categorie: 'tole',
-        type_tole: tole.type_tole,
-        epaisseur_mm: tole.epaisseur_mm,
-        largeur_mm: chuteLrg,
-        longueur_mm: chuteLng,
-        quantite: 1,
-        is_chute: true,
-        ref_commande: tole.ref_commande || null,
-        seuil_surface_m2: null,
-        poids_unitaire_kg: poidsU,
-        poids_total_kg: poidsU,
-        chantier_origine: chantierDest,
-        lieu_stockage: tole.lieu_stockage,
-        disponibilite: 'disponible',
-        chantier_affectation: null,
-        statut: 'valide',
-        date_ajout: _dateAujourdhui(),
-        ajoute_par: operateur || 'inconnu',
-        valide_par: operateur,
-        date_validation: _dateAujourdhui(),
-        commentaire: `Chute issue de ${sourceId} — sortie chantier ${chantierDest}`
-      };
-      await _persisterElement(chuteObj);
-      await _enregistrerHistoriqueTole(chuteId, 'ENTREE', null, 1, chantierDest, operateur, `Chute issue de ${sourceId}`, tole.lieu_stockage || null);
-    }
+    await _operationStock('sortir_tole', {
+      p_id: _sortieToleId, p_qte: qtySortie, p_chantier: chantierDest,
+      p_chute_largeur:  avecChute ? chuteLrg : null,
+      p_chute_longueur: avecChute ? chuteLng : null,
+    });
 
     _fermerModale('m-sortie-tole');
     _sortieToleId = null;
@@ -6250,8 +5876,10 @@ ${hasT ? `
       modifie_par:     session?.identifiant || 'inconnu'
     };
 
-    const enLigne = await _persisterElement(modif);
-    _notif('Modification enregistrée' + (enLigne ? '' : ' — ⚠ mode hors ligne'), enLigne ? 'succes' : 'alerte');
+    try {
+      await _persisterElement(modif);
+    } catch { _filtrer(); return; }
+    _notif('Modification enregistrée', 'succes');
 
     if (original.categorie === 'profil') {
       const op  = session?.identifiant || null;
@@ -6485,7 +6113,7 @@ ${hasT ? `
         modifie_par: session?.identifiant || 'inconnu'
       };
 
-      var _enLigneModif = await _persisterElement(modif);
+      await _persisterElement(modif);
 
       const longAvant = original.longueur_m;
       const op = session?.identifiant || null;
@@ -6565,7 +6193,7 @@ ${hasT ? `
         modifie_par: session?.identifiant || 'inconnu'
       };
 
-      _enLigneModif = await _persisterElement(modif);
+      await _persisterElement(modif);
 
       const detailsDiffT = _diffChamps([
         ['Épaisseur',      original.epaisseur_mm, ep],
@@ -6595,7 +6223,7 @@ ${hasT ? `
 
     const estArch = categorie === 'profil' && parseFloat(m.querySelector('#mod-longueur')?.value) === 0;
     const msgBase = estArch ? 'Barre archivée' : 'Modification enregistrée';
-    _notif(msgBase + (_enLigneModif ? '' : ' — ⚠ mode hors ligne'), _enLigneModif ? 'succes' : 'alerte');
+    _notif(msgBase, 'succes');
   }
 
 
@@ -6664,11 +6292,7 @@ ${hasT ? `
 
     const nomComplet = [demandeurInfo.prenom, demandeurInfo.nom].filter(Boolean).join(' ');
 
-    const nb = _demandCompteur + 1;
-    _demandCompteur = nb;
-
     const demande = {
-      id:               `DEM-${String(nb).padStart(4, '0')}`,
       id_barre:         idBarre,
       demandeur:        nomComplet,
       demandeur_email:  demandeurInfo.email || null,
@@ -6682,12 +6306,24 @@ ${hasT ? `
       demande_par:  Auth.getSession()?.identifiant || 'visiteur'
     };
 
-    const enLigne = await _persisterDemande(demande);
+    for (let essai = 1; ; essai++) {
+      demande.id = `DEM-${String(_demandCompteur + 1).padStart(4, '0')}`;
+      try {
+        await window.SB.inserer('demandes', demande);
+        _demandCompteur++;
+        break;
+      } catch(e) {
+        if (e.code !== '23505' || essai === 5) _echecEnregistrement(e);
+        const ids = (await window.SB.lire('demandes').catch(_echecEnregistrement)).map(d => parseInt(d.id.replace(/\D/g, ''), 10) || 0);
+        _demandCompteur = Math.max(_demandCompteur, ...ids);
+      }
+    }
     _demandes.push(demande);
+    _demandesToutes.push(demande);
     _fermerModale('m-demande');
     _filtrer();
     _majAlerteAttente();
-    _notif(`Demande ${demande.id} envoyée — en attente de validation admin` + (enLigne ? '' : ' — ⚠ mode hors ligne'), enLigne ? 'info' : 'alerte');
+    _notif(`Demande ${demande.id} envoyée — en attente de validation admin`, 'info');
   }
 
 
@@ -7135,7 +6771,7 @@ ${hasT ? `
       date_modif: _dateAujourdhui(), modifie_par: op || 'inconnu',
     };
 
-    const enLigne = await _persisterElement(modif);
+    await _persisterElement(modif);
 
     const detailsFiche = _diffChamps([
       ['Lieu',             original.lieu_stockage, lieu],
@@ -7170,7 +6806,7 @@ ${hasT ? `
     _peuplerFiltres();
     _filtrer();
     _majBanniereRecents();
-    _notif((estArch ? 'Barre archivée' : 'Modification enregistrée') + (enLigne ? '' : ' — ⚠ hors ligne'), enLigne ? 'succes' : 'alerte');
+    _notif(estArch ? 'Barre archivée' : 'Modification enregistrée', 'succes');
     ouvrirDetailProfil(id); // Repasse en mode affichage
   }
 
@@ -7288,44 +6924,18 @@ ${hasT ? `
     if (utilisee <= 0) return _signalerErreur(m, '#dprofil-ub-longueur', 'La longueur utilisée doit être > 0');
     if (restante < 0)  return _signalerErreur(m, '#dprofil-ub-longueur', `Longueur max : ${barre.longueur_m} m`);
 
-    const session   = Auth.getSession();
-    const operateur = session?.identifiant || null;
-    let chantier = null, chuteDispo = 'disponible', chuteAffectation = null;
+    let chantier = null, garderAffectation = false;
     if (barre.disponibilite === 'disponible') {
       chantier = m.querySelector('#dprofil-ub-chantier')?.value?.trim();
       if (!chantier) { _notif('Le chantier est requis', 'erreur'); return; }
     } else {
-      chantier = barre.chantier_affectation;
-      if ((m.querySelector('input[name="dprofil-ub-chute"]:checked')?.value || 'chantier') === 'chantier') {
-        chuteDispo = 'affecte'; chuteAffectation = barre.chantier_affectation;
-      }
+      garderAffectation = (m.querySelector('input[name="dprofil-ub-chute"]:checked')?.value || 'chantier') === 'chantier';
     }
 
-    const estArchivage = restante === 0;
-    const poidsml    = barre.poids_ml || 0;
-    const poidsChute = poidsml > 0 ? Math.round(restante * poidsml * 10) / 10 : barre.poids_barre_kg;
-    const poidsUti   = poidsml > 0 ? Math.round(utilisee * poidsml * 10) / 10 : null;
-
-    if (estArchivage) {
-      await _persisterElement({ ...barre, longueur_m: utilisee, disponibilite: 'disponible',
-        chantier_affectation: chantier, statut: 'archivee',
-        date_modif: _dateAujourdhui(), modifie_par: operateur || 'inconnu' });
-      await _enregistrerHistorique(barre.id, 'ARCHIVAGE', barre.longueur_m, 0, chantier, operateur, null,
-        `Utilisé entièrement ${utilisee.toFixed(2)} m`, barre.lieu_stockage || null);
-    } else {
-      const consId = _genererIdPortion(barre.id);
-      await _persisterElement({ ...barre, longueur_m: restante, poids_barre_kg: poidsChute,
-        disponibilite: chuteDispo, chantier_affectation: chuteAffectation, statut: 'valide',
-        valide_par: operateur, date_validation: _dateAujourdhui(),
-        date_modif: _dateAujourdhui(), modifie_par: operateur || 'inconnu' });
-      await _persisterElement({ ...barre, id: consId, longueur_m: utilisee, poids_barre_kg: poidsUti,
-        disponibilite: 'disponible', chantier_affectation: chantier, statut: 'archivee',
-        date_modif: _dateAujourdhui(), modifie_par: operateur || 'inconnu' });
-      await _enregistrerHistorique(barre.id, 'SORTIE', barre.longueur_m, restante, chantier, operateur, null,
-        `Utilisé ${utilisee.toFixed(2)} m → portion archivée sous ${consId}`, barre.lieu_stockage || null);
-      await _enregistrerHistorique(consId, 'ARCHIVAGE', utilisee, 0, chantier, operateur, null,
-        `Issu de ${barre.id} — ${utilisee.toFixed(2)} m consommés`, barre.lieu_stockage || null);
-    }
+    const estArchivage = Math.abs(restante) < 0.0005;
+    await _operationStock('utiliser_barre', {
+      p_id: barre.id, p_utilisee: utilisee, p_chantier: chantier, p_garder_affectation: garderAffectation,
+    });
 
     _fermerModale('m-detail-profil');
     _peuplerFiltres();
@@ -7472,7 +7082,7 @@ ${hasT ? `
       _selection = _demandes.find(d => d.id === id) || null;
       if (!_selection) {
         // fallback localStorage
-        _selection = _chargerDemandes().demandes.find(d => d.id === id) || null;
+        _selection = _demandesToutes.find(d => d.id === id) || null;
       }
       if (!_selection) return _notif('Demande introuvable', 'erreur');
       _remplirValidationDemande(_selection);
@@ -7493,7 +7103,7 @@ ${hasT ? `
   async function refuserElement(id) {
     if (id.startsWith('DEM-')) {
       _selection = _demandes.find(d => d.id === id) || null;
-      if (!_selection) _selection = _chargerDemandes().demandes.find(d => d.id === id) || null;
+      if (!_selection) _selection = _demandesToutes.find(d => d.id === id) || null;
     } else {
       _selection = _parId(id);
     }
@@ -7638,7 +7248,7 @@ ${hasT ? `
       date_validation: _dateAujourdhui()
     };
 
-    const enLigne = await _persisterElement(valide);
+    await _persisterElement(valide);
 
     // Enregistrer la validation dans l'historique
     if (el.categorie === 'profil') {
@@ -7659,7 +7269,7 @@ ${hasT ? `
     _filtrer();
     _majAlerteAttente();
 
-    _notif(`${id} validé` + (enLigne ? ' avec succès' : ' — ⚠ mode hors ligne'), enLigne ? 'succes' : 'alerte');
+    _notif(`${id} validé avec succès`, 'succes');
   }
 
   /**
@@ -7683,19 +7293,6 @@ ${hasT ? `
       traite_par: session?.identifiant || 'admin'
     };
 
-    // Persister la demande mise à jour dans Supabase
-    let enLigne = true;
-    try {
-      await window.SB.upsert('demandes', demMAJ);
-    } catch(e) {
-      console.warn('[Stock] Supabase indisponible pour la demande :', e);
-      const store = _chargerDemandes();
-      const idx = store.demandes.findIndex(d => d.id === idDem);
-      if (idx !== -1) { store.demandes[idx] = demMAJ; } else { store.demandes.push(demMAJ); }
-      try { localStorage.setItem(CLE_DEMANDES, JSON.stringify(store)); } catch {}
-      enLigne = false;
-    }
-
     // Mettre à jour la barre → affectée au chantier demandé
     const barre = _parId(dem.id_barre);
     if (barre) {
@@ -7707,8 +7304,7 @@ ${hasT ? `
         date_modif: _dateAujourdhui(),
         modifie_par: session?.identifiant || 'admin'
       };
-      const ok = await _persisterElement(barreMAJ);
-      if (!ok) enLigne = false;
+      await _persisterElement(barreMAJ);
 
       // Enregistrer l'affectation dans l'historique (profilés uniquement)
       if (barre.categorie === 'profil') {
@@ -7724,21 +7320,22 @@ ${hasT ? `
       }
     }
 
+    await window.SB.mettreAJour('demandes', idDem, demMAJ).catch(_echecEnregistrement);
+
     // Rafraîchir la liste des demandes en mémoire
     try {
       const demandes = await window.SB.lire('demandes');
       _demandesToutes = demandes;
       _demandes = demandes.filter(d => d.statut === 'en_attente');
     } catch(e) {
-      _demandesToutes = _chargerDemandes().demandes;
-      _demandes = _demandesToutes.filter(d => d.statut === 'en_attente');
+      console.warn('[Stock] Relecture des demandes impossible :', e);
     }
     _majBannieresDemandes();
 
     _fermerModale('m-valider-demande');
     _filtrer();
     _majAlerteAttente();
-    _notif(`Demande ${idDem} validée — barre affectée à "${dem.chantier_demande}"` + (enLigne ? '' : ' — ⚠ mode hors ligne'), enLigne ? 'succes' : 'alerte');
+    _notif(`Demande ${idDem} validée — barre affectée à "${dem.chantier_demande}"`, 'succes');
   }
 
   /**
@@ -7764,22 +7361,14 @@ ${hasT ? `
           date_traitement: _dateAujourdhui(),
           traite_par: session?.identifiant || 'admin'
         };
-        try {
-          await window.SB.upsert('demandes', demRefus);
-        } catch(e) {
-          const store = _chargerDemandes();
-          const idx = store.demandes.findIndex(d => d.id === id);
-          if (idx !== -1) { store.demandes[idx] = demRefus; } else { store.demandes.push(demRefus); }
-          try { localStorage.setItem(CLE_DEMANDES, JSON.stringify(store)); } catch {}
-        }
+        await window.SB.mettreAJour('demandes', id, demRefus).catch(_echecEnregistrement);
       }
       try {
         const demandes = await window.SB.lire('demandes');
         _demandesToutes = demandes;
         _demandes = demandes.filter(d => d.statut === 'en_attente');
       } catch(e) {
-        _demandesToutes = _chargerDemandes().demandes;
-        _demandes = _demandesToutes.filter(d => d.statut === 'en_attente');
+        console.warn('[Stock] Relecture des demandes impossible :', e);
       }
       _majBannieresDemandes();
       _fermerModale('m-confirmation');
@@ -7862,6 +7451,7 @@ ${hasT ? `
       });
     } catch(e) {
       console.warn('[Stock] Impossible d\'enregistrer l\'historique :', e);
+      _notif('Modification enregistrée, mais absente de l\'historique', 'alerte');
     }
   }
 
@@ -7887,6 +7477,7 @@ ${hasT ? `
       });
     } catch(e) {
       console.warn('[Stock] Impossible d\'enregistrer l\'historique tôle :', e);
+      _notif('Modification enregistrée, mais absente de l\'historique', 'alerte');
     }
   }
 
@@ -9147,7 +8738,7 @@ ${hasT ? `
     });
 
     const lignes = [entetes.join(SEP), ...lignesData];
-    const dateStr = new Date().toISOString().slice(0, 10);
+    const dateStr = CalculsStock.dateLocale();
     const blob = new Blob(['﻿' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const url  = URL.createObjectURL(blob);
     const lien = Object.assign(document.createElement('a'), { href: url, download: `consommables-${dateStr}.csv` });
@@ -9358,7 +8949,7 @@ ${hasT ? `
     // encore d'historique de mouvement) — masquée en modification.
     const zone1erAchat = document.getElementById('conso-zone-1er-achat');
     if (zone1erAchat) zone1erAchat.style.display = c ? 'none' : '';
-    document.getElementById('conso-date-achat').value = c ? '' : new Date().toISOString().slice(0, 10);
+    document.getElementById('conso-date-achat').value = c ? '' : CalculsStock.dateLocale();
     document.getElementById('conso-prix-achat').value = '';
 
     m.classList.add('open');
@@ -9393,7 +8984,7 @@ ${hasT ? `
         if (qte > 0 && !isNaN(prixAchat)) {
           const mvt = await window.SB.inserer('consommables_mouvements', {
             consommable_id: consoId, type: 'achat', quantite: qte,
-            prix_unitaire: prixAchat, date_mouvement: dateAchat || new Date().toISOString().slice(0, 10),
+            prix_unitaire: prixAchat, date_mouvement: dateAchat || CalculsStock.dateLocale(),
           });
           _consoMouvements.push(mvt);
         }
@@ -9416,6 +9007,16 @@ ${hasT ? `
     } catch (e) {
       _notif('Erreur : ' + e.message, 'erreur');
     }
+  }
+
+  /** Enregistre des achats/consommations et met à jour les quantités, en une seule opération. */
+  async function _mouvementerConsommables(mouvements) {
+    const res = await window.SB.rpc('mouvementer_consommables', { p_mouvements: mouvements });
+    res.forEach(({ mouvement, consommable }) => {
+      _consoMouvements.push(mouvement);
+      const i = _consommables.findIndex(x => x.id === consommable.id);
+      if (i !== -1) _consommables[i] = consommable;
+    });
   }
 
   async function _majQteConsommable(id, qte) {
@@ -9564,7 +9165,7 @@ ${hasT ? `
     _ccoPending = [];
     _ccoPendingSeq = 0;
     _ajouterLigneCommandeConso();
-    document.getElementById('cco-date').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('cco-date').value = CalculsStock.dateLocale();
     document.getElementById('cco-fournisseur').value = '';
     document.getElementById('cco-ref-commande').value = '';
     document.getElementById('cco-erreur').classList.remove('visible');
@@ -9575,7 +9176,7 @@ ${hasT ? `
     const erEl = document.getElementById('cco-erreur');
     erEl.classList.remove('visible');
 
-    const date = document.getElementById('cco-date').value || new Date().toISOString().slice(0, 10);
+    const date = document.getElementById('cco-date').value || CalculsStock.dateLocale();
     const fournisseur  = document.getElementById('cco-fournisseur').value.trim();
     const refCommande  = document.getElementById('cco-ref-commande').value.trim();
     const commentaire  = [fournisseur, refCommande].filter(Boolean).join(' — ') || null;
@@ -9616,6 +9217,7 @@ ${hasT ? `
     if (lignes.some(l => isNaN(l.prix) || l.prix < 0)) { erEl.textContent = 'Prix unitaire invalide sur une des lignes.'; erEl.classList.add('visible'); return; }
 
     try {
+      const mouvements = [];
       const pendingCreated = {}; // pendingId -> id réel déjà créé (une même nouvelle réf. peut apparaître sur plusieurs lignes)
       for (const l of lignes) {
         let id = l.id;
@@ -9625,11 +9227,16 @@ ${hasT ? `
             id = pendingCreated[l.pendingId];
             c = _consommables.find(x => x.id === id);
           } else {
-            c = await window.SB.inserer('consommables', {
-              categorie: l.categorie, reference: l.reference, description: l.description,
-              qte: 0, seuil_alerte: 0,
-            });
-            _consommables.push(c);
+            // Déjà créée par une tentative précédente interrompue ?
+            c = _consommables.find(x => !x.qte && x.categorie === l.categorie
+              && (x.reference || null) === l.reference && x.description === l.description);
+            if (!c) {
+              c = await window.SB.inserer('consommables', {
+                categorie: l.categorie, reference: l.reference, description: l.description,
+                qte: 0, seuil_alerte: 0,
+              });
+              _consommables.push(c);
+            }
             id = c.id;
             if (l.pendingId) pendingCreated[l.pendingId] = id;
           }
@@ -9637,15 +9244,12 @@ ${hasT ? `
           c = _consommables.find(x => x.id === id);
           if (!c) continue;
         }
-        const mvt = await window.SB.inserer('consommables_mouvements', {
+        mouvements.push({
           consommable_id: id, type: 'achat', quantite: l.qte, prix_unitaire: l.prix,
           date_mouvement: date, commentaire,
         });
-        _consoMouvements.push(mvt);
-        const maj = await window.SB.mettreAJour('consommables', id, { qte: (c.qte || 0) + l.qte });
-        const i = _consommables.findIndex(x => x.id === id);
-        if (i !== -1) _consommables[i] = maj;
       }
+      await _mouvementerConsommables(mouvements);
       document.getElementById('m-conso-commande').classList.remove('open');
       _rendreConsommables();
       _notif(`Commande enregistrée — ${lignes.length} référence(s)`, 'ok');
@@ -9661,7 +9265,7 @@ ${hasT ? `
     document.getElementById('cc-conso-id').value = id;
     document.getElementById('cc-info').textContent = `${_consoLabelRefDesc(c)} (stock actuel : ${c.qte ?? 0})`;
     document.getElementById('cc-qte').value = 1;
-    document.getElementById('cc-date').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('cc-date').value = CalculsStock.dateLocale();
     document.getElementById('cc-commentaire').value = '';
     document.getElementById('m-conso-consommation').classList.add('open');
   }
@@ -9669,7 +9273,7 @@ ${hasT ? `
   async function _enregistrerConsommation() {
     const id  = document.getElementById('cc-conso-id').value;
     const qte = parseInt(document.getElementById('cc-qte').value, 10);
-    const date = document.getElementById('cc-date').value || new Date().toISOString().slice(0, 10);
+    const date = document.getElementById('cc-date').value || CalculsStock.dateLocale();
     const commentaire = document.getElementById('cc-commentaire').value.trim() || null;
 
     if (!qte || qte <= 0) { _notif('Quantité invalide', 'erreur'); return; }
@@ -9678,15 +9282,10 @@ ${hasT ? `
     if (!c) return;
 
     try {
-      const mvt = await window.SB.inserer('consommables_mouvements', {
+      await _mouvementerConsommables([{
         consommable_id: id, type: 'consommation', quantite: qte,
         date_mouvement: date, commentaire,
-      });
-      _consoMouvements.push(mvt);
-
-      const maj = await window.SB.mettreAJour('consommables', id, { qte: Math.max(0, (c.qte || 0) - qte) });
-      const i = _consommables.findIndex(x => x.id === id);
-      if (i !== -1) _consommables[i] = maj;
+      }]);
 
       document.getElementById('m-conso-consommation').classList.remove('open');
       _rendreConsommables();
@@ -9971,7 +9570,6 @@ ${hasT ? `
   }
 
   document.getElementById('btn-imprimer-plan')?.addEventListener('click', _imprimerPlanStock);
-  document.getElementById('btn-imprimer-synthese-toles')?.addEventListener('click', _imprimerSyntheseToles);
 
   // Sur mobile, le survol (title SVG) ne se déclenche pas au tap — on affiche
   // le descriptif dans une notification au clic/tap sur une pastille.
@@ -10180,8 +9778,6 @@ ${hasT ? `
     const mode = mSup.dataset.mode || 'archiver';
     if (!id) return;
 
-    let enLigne = true;
-
     if (mode === 'archiver') {
       // ── Archivage : PATCH statut → archivee ──────────────────
       const el = _parId(id);
@@ -10190,10 +9786,7 @@ ${hasT ? `
         await window.SB.mettreAJour(_tableStock(id), id, { statut: 'archivee' });
         await _enregistrerHistorique(id, 'ARCHIVAGE', longAvant, 0,
           null, Auth.getSession()?.identifiant || null, null, 'Archivage manuel');
-      } catch(e) {
-        console.warn('[Stock] Supabase indisponible, archivage local :', e);
-        enLigne = false;
-      }
+      } catch(e) { _echecEnregistrement(e); }
       // Mise à jour en mémoire
       const barre = _data.barres.find(b => b.id === id);
       if (barre) barre.statut = 'archivee';
@@ -10201,27 +9794,19 @@ ${hasT ? `
       _peuplerFiltres();
       _filtrer();
       _majAlerteAttente();
-      _notif(`${id} archivé` + (enLigne ? '' : ' — ⚠ mode hors ligne'), enLigne ? 'succes' : 'alerte');
+      _notif(`${id} archivé`, 'succes');
 
     } else {
       // ── Suppression définitive : DELETE ──────────────────────
       try {
         await window.SB.supprimer(_tableStock(id), id);
-      } catch(e) {
-        console.warn('[Stock] Supabase indisponible, suppression locale :', e);
-        const local = _chargerLocal();
-        const idx = local.barres.findIndex(b => b.id === id);
-        if (idx !== -1) local.barres.splice(idx, 1);
-        else local.barres.push({ id, _supprime: true });
-        _sauvegarderLocal(local);
-        enLigne = false;
-      }
+      } catch(e) { _echecEnregistrement(e); }
       _data.barres = _data.barres.filter(b => b.id !== id);
       _fermerModale('m-supprimer');
       _peuplerFiltres();
       _filtrer();
       _majAlerteAttente();
-      _notif(`${id} supprimé définitivement` + (enLigne ? '' : ' — ⚠ mode hors ligne'), enLigne ? 'succes' : 'alerte');
+      _notif(`${id} supprimé définitivement`, 'succes');
     }
   }
 
@@ -10333,7 +9918,7 @@ ${hasT ? `
       lignes.push(champs.map(c => esc(b[c])).join(SEP));
     }
 
-    const dateStr = new Date().toISOString().slice(0, 10);
+    const dateStr = CalculsStock.dateLocale();
     const nomFich = categorie === 'profil'
       ? `stock-profils-${dateStr}.csv`
       : `stock-toles-${dateStr}.csv`;
@@ -10356,15 +9941,7 @@ ${hasT ? `
   function _imprimerSortiesToles() {
     if (!_data) return;
     const logoUrl = new URL('../assets/Logo_LBF.png', window.location.href).href;
-    const barres  = _data.barres || [];
-
-    const lignes = (_synSortiesCache || []).map(l => {
-      const tole = barres.find(b => b.id === l.barre_id) || null;
-      const qte  = Math.abs((l.longueur_avant_m || 0) - (l.longueur_apres_m || 0)) || 1;
-      return { ...l, tole, qte };
-    });
-
-    const { rowsHtml: lignesHtml, totalPoids, totalQte, recapEpaisseurHtml, nbCols } = _lignesSortiesGroupeesHtml(lignes);
+    const { rowsHtml, recapHtml, resume } = _htmlSortiesToles();
 
     const dateStr = new Date().toLocaleString('fr-FR', {
       day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
@@ -10377,7 +9954,7 @@ ${hasT ? `
   <meta charset="UTF-8">
   <title>Sorties Tôles — Le Bras Frères</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { font-family: Arial, sans-serif; font-size: 11px; color: #222; padding: 16px; }
     .entete { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 3px solid #d22323; padding-bottom: 10px; }
     .entete > div { flex: 1; }
@@ -10403,121 +9980,22 @@ ${hasT ? `
     <div>
       <div class="hdr-titre">Stock Métallerie</div>
       <div class="hdr-sous">Sorties Tôles</div>
-      <div class="meta">Période : ${periodeLabel} · ${lignes.length} sortie${lignes.length !== 1 ? 's' : ''} · ${totalQte} pièce${totalQte !== 1 ? 's' : ''} · ${Math.round(totalPoids * 10) / 10} kg</div>
+      <div class="meta">Période : ${periodeLabel} · ${resume}</div>
     </div>
     <div class="edate">Imprimé le<br>${dateStr}</div>
   </div>
   <table>
     <thead><tr><th>Date</th><th>Référence</th><th>Type</th><th>Épaisseur</th><th>Dimensions</th><th>Qté</th><th>Poids</th><th>Opérateur</th></tr></thead>
-    <tbody>${lignesHtml || `<tr><td colspan="${nbCols}" style="text-align:center;padding:12px;color:#aaa">Aucune sortie sur cette période</td></tr>`}</tbody>
+    <tbody>${rowsHtml}</tbody>
   </table>
-  ${recapEpaisseurHtml ? `
+  ${recapHtml ? `
   <div class="sous-titre" style="font-size:12px;font-weight:bold;color:#222;margin:4px 0 6px">Récapitulatif par épaisseur — tous chantiers</div>
   <table style="max-width:360px">
     <thead><tr><th>Épaisseur</th><th>Qté</th><th>Poids</th></tr></thead>
     <tbody>
-      ${recapEpaisseurHtml}
-      <tr class="syn-sous-total"><td>Total</td><td>${totalQte}</td><td>${Math.round(totalPoids * 10) / 10} kg</td></tr>
+      ${recapHtml}
     </tbody>
   </table>` : ''}
-  <script>window.onload = () => { window.print(); };<\/script>
-</body>
-</html>`;
-
-    const w = window.open('', '_blank');
-    if (!w) { _notif('Popup bloquée — autoriser les popups pour ce site', 'erreur'); return; }
-    w.document.write(html);
-    w.document.close();
-  }
-
-  function _imprimerSyntheseToles() {
-    if (!_data) return;
-    const logoUrl = new URL('../assets/Logo_LBF.png', window.location.href).href;
-
-    const tolesActives = _data.barres.filter(b => b.categorie === 'tole' && b.statut !== 'archivee');
-    const sourceToles  = _synTolesTous ? tolesActives : tolesActives.filter(b => b.statut === 'valide' && b.disponibilite === 'disponible');
-
-    const parType = {};
-    sourceToles.forEach(b => {
-      const ty  = b.type_tole || '?';
-      const ep  = b.epaisseur_mm || '?';
-      const qte = b.quantite || 1;
-      if (!parType[ty]) parType[ty] = { nb: 0, surface: 0, poids: 0, eps: {} };
-      parType[ty].nb += qte;
-      parType[ty].surface += _surfaceTole(b) * qte;
-      parType[ty].poids   += b.poids_total_kg || 0;
-      if (!parType[ty].eps[ep]) parType[ty].eps[ep] = { nb: 0, surface: 0, poids: 0 };
-      parType[ty].eps[ep].nb += qte;
-      parType[ty].eps[ep].surface += _surfaceTole(b) * qte;
-      parType[ty].eps[ep].poids   += b.poids_total_kg || 0;
-    });
-    const lignesType = Object.entries(parType).sort((a, b) => b[1].surface - a[1].surface);
-
-    let lignesHtml = '';
-    let nbAlertes = 0;
-    lignesType.forEach(([type, d]) => {
-      const epsEntries = Object.entries(d.eps).sort((a, b) => parseFloat(a[0]) - parseFloat(b[0]));
-      epsEntries.forEach(([ep, sd]) => {
-        const seuil  = _seuils[ep] || 0;
-        const alerte = seuil > 0 && sd.surface < seuil;
-        if (alerte) nbAlertes++;
-        lignesHtml += `<tr class="${alerte ? 'alerte' : ''}">
-          <td>${_LABEL_TYPE_TOLE[type] || type}</td>
-          <td>${_e(String(ep))} mm</td>
-          <td>${sd.nb}</td>
-          <td>${sd.surface.toFixed(2)} m²</td>
-          <td>${seuil > 0 ? seuil.toFixed(2) + ' m²' : '—'}</td>
-          <td>${Math.ceil(sd.poids)} kg</td>
-        </tr>`;
-      });
-    });
-
-    const dateStr = new Date().toLocaleString('fr-FR', {
-      day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
-    });
-    const scopeLabel = _synTolesTous ? 'Toutes (disponibles + affectées)' : 'Disponibles uniquement';
-
-    const html = `<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="UTF-8">
-  <title>Synthèse Tôles — Le Bras Frères</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: Arial, sans-serif; font-size: 11px; color: #222; padding: 16px; }
-    .entete { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 3px solid #d22323; padding-bottom: 10px; }
-    .entete > div { flex: 1; }
-    .entete > div:nth-child(2) { text-align: center; }
-    .entete .hdr-titre { font-size: 15px; font-weight: bold; color: #222; }
-    .entete .hdr-sous  { font-size: 11px; color: #666; margin-top: 2px; }
-    .entete .meta { font-size: 10px; color: #888; margin-top: 2px; }
-    .entete .edate { font-size: 10px; color: #888; text-align: right; }
-    table { width: 100%; border-collapse: collapse; }
-    th { background: #222; color: white; padding: 5px 6px; text-align: left; font-size: 10px; white-space: nowrap; }
-    td { padding: 4px 6px; border-bottom: 1px solid #e0e0e0; vertical-align: top; }
-    tr:nth-child(even) td { background: #f7f7f7; }
-    tr.alerte td { background: #fdecea !important; color: #c0392b; font-weight: bold; }
-    .legende { margin-top: 10px; font-size: 10px; color: #c0392b; }
-    .legende span { display: inline-block; width: 10px; height: 10px; background: #fdecea; border: 1px solid #c0392b; vertical-align: middle; margin-right: 4px; }
-    @page { margin: 1.2cm; }
-    @media print { body { padding: 0; } }
-  </style>
-</head>
-<body>
-  <div class="entete">
-    <div><img src="${logoUrl}" alt="LBF" style="height:36px;object-fit:contain;display:block"></div>
-    <div>
-      <div class="hdr-titre">Stock Métallerie</div>
-      <div class="hdr-sous">Synthèse Tôles — par type et épaisseur</div>
-      <div class="meta">Périmètre : ${scopeLabel}${nbAlertes ? ` · ${nbAlertes} référence(s) sous le seuil` : ''}</div>
-    </div>
-    <div class="edate">Imprimé le<br>${dateStr}</div>
-  </div>
-  <table>
-    <thead><tr><th>Type</th><th>Épaisseur</th><th>Qté</th><th>Surface</th><th>Seuil</th><th>Poids</th></tr></thead>
-    <tbody>${lignesHtml || '<tr><td colspan="6" style="text-align:center;padding:12px;color:#aaa">Aucune tôle</td></tr>'}</tbody>
-  </table>
-  ${nbAlertes ? '<div class="legende"><span></span> Sous le seuil d\'alerte — à réapprovisionner</div>' : ''}
   <script>window.onload = () => { window.print(); };<\/script>
 </body>
 </html>`;
@@ -10894,11 +10372,11 @@ ${hasT ? `
     const btnOk = m?.querySelector('#import-btn-confirmer');
     if (btnOk) { btnOk.disabled = true; btnOk.textContent = 'Import en cours…'; }
 
-    let ok = 0, horsLigne = 0;
-    for (const element of _importData) {
-      const enLigne = await _persisterElement(element);
-      if (enLigne) { ok++; } else { horsLigne++; }
-    }
+    const total = _importData.length;
+    let ok = 0;
+    try {
+      for (const element of _importData) { await _persisterElement(element); ok++; }
+    } catch { /* déjà signalé par _persisterElement */ }
 
     _importData = null;
     _fermerModale('m-import');
@@ -10906,13 +10384,8 @@ ${hasT ? `
     _filtrer();
     _majAlerteAttente();
 
-    const total = ok + horsLigne;
-    const msg = horsLigne === 0
-      ? `Import réussi — ${ok} élément(s) chargé(s)`
-      : ok === 0
-        ? `Import hors ligne — ${horsLigne} élément(s) sauvegardé(s) localement`
-        : `Import partiel — ${ok} en base, ${horsLigne} hors ligne`;
-    _notif(msg, horsLigne === 0 ? 'succes' : 'alerte');
+    if (ok === total) _notif(`Import réussi — ${ok} élément(s) chargé(s)`, 'succes');
+    else _notif(`Import interrompu — ${ok} élément(s) sur ${total} enregistrés`, 'erreur');
   }
 
 
@@ -10936,7 +10409,6 @@ ${hasT ? `
       historiqueId: 'historique_toles' },
     { id: 'historique_toles',   table: 'lbf_barres_historique', label: 'Historique — Tôles',   pk: 'id', prefixeBarre: 'T' },
     { id: 'demandes',              label: 'Demandes',                 pk: 'id',  chkBkp: 'chk-bkp-demandes',     chkRaz: 'chk-raz-demandes' },
-    { id: 'users',                 label: 'Comptes utilisateurs',     pk: 'id',  chkBkp: 'chk-bkp-users',        chkRaz: 'chk-raz-users' },
     { id: 'racks',                 label: 'Zones de stockage',        pk: 'id',  chkBkp: 'chk-bkp-racks',        chkRaz: 'chk-raz-racks' },
     { id: 'chantiers',             label: 'Chantiers',                pk: 'id',  chkBkp: 'chk-bkp-chantiers',    chkRaz: 'chk-raz-chantiers' },
     { id: 'fournisseurs',          label: 'Fournisseurs',             pk: 'id',  chkBkp: 'chk-bkp-fournisseurs', chkRaz: 'chk-raz-fournisseurs' },
@@ -10977,7 +10449,7 @@ ${hasT ? `
       const blob   = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
       const url    = URL.createObjectURL(blob);
       const a      = document.createElement('a');
-      a.href = url; a.download = `lbf-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.href = url; a.download = `lbf-backup-${CalculsStock.dateLocale()}.json`;
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       URL.revokeObjectURL(url);
       const total = Object.values(tables).reduce((s, t) => s + t.length, 0);
@@ -11880,7 +11352,6 @@ ${hasT ? `
     ouvrirAdminChantiers,
     exporterCSV: _exporterCSV,
     ouvrirImport: _ouvrirImport,
-    migrerIds: _migrerIds,
   };
 
 })();

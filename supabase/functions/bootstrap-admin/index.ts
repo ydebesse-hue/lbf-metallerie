@@ -54,7 +54,8 @@ Deno.serve(async (req) => {
       email,
       password: motDePasse,
       email_confirm: true,
-      user_metadata: { nom_complet: nomComplet, profil: 'administration', actif: true },
+      user_metadata: { nom_complet: nomComplet },
+      app_metadata: { profil: 'administration', actif: true },
     });
     if (error) return reponse({ error: error.message }, 400);
 
