@@ -53,6 +53,45 @@
     return x.allee.length - y.allee.length || x.allee.localeCompare(y.allee) || x.etage - y.etage;
   }
 
+  /**
+   * Tôles sous le seuil d'alerte, par type et épaisseur, la plus critique d'abord.
+   * Une épaisseur suivie mais totalement absente du stock est signalée aussi (type null).
+   */
+  function tolesSousSeuil(toles, seuils) {
+    const groupes = new Map();
+    toles.filter(t => t.statut !== 'archivee').forEach(t => {
+      const cle = `${t.type_tole || '?'}|${t.epaisseur_mm}`;
+      if (!groupes.has(cle)) groupes.set(cle, { type: t.type_tole || null, epaisseur: t.epaisseur_mm, surface: 0 });
+      groupes.get(cle).surface += (t.largeur_mm || 0) / 1000 * (t.longueur_mm || 0) / 1000 * (t.quantite || 1);
+    });
+    const presentes = new Set([...groupes.values()].map(g => Number(g.epaisseur)));
+    Object.keys(seuils).filter(ep => !presentes.has(Number(ep)))
+      .forEach(ep => groupes.set(`|${ep}`, { type: null, epaisseur: Number(ep), surface: 0 }));
+    return [...groupes.values()]
+      .map(g => ({ ...g, seuil: Number(seuils[g.epaisseur]) || 0 }))
+      .filter(g => g.seuil > 0 && g.surface < g.seuil)
+      .sort((a, b) => a.surface / a.seuil - b.surface / b.seuil || a.epaisseur - b.epaisseur);
+  }
+
+  /** Texte comparable : sans accents ni majuscules, « × » → « x », « 10 mm » → « 10mm ». */
+  function normaliser(texte) {
+    return String(texte ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/(\d)\s*[×x*]\s*(?=\d)/g, '$1x').replace(/(\d)\s+(mm|m)\b/g, '$1$2').replace(/(\d),(\d)/g, '$1.$2').trim();
+  }
+
+  /**
+   * Éléments dont chaque mot cherché commence un mot du texte (« ipe 20 » trouve IPE 200, pas IPE 120).
+   * @param {Array<{texte: string}>} index
+   */
+  function chercher(index, requete) {
+    const mots = normaliser(requete).split(/\s+/).filter(Boolean);
+    if (!mots.length) return [];
+    return index.filter(e => {
+      const t = ' ' + normaliser(e.texte).replace(/[^a-z0-9.]+/g, ' ');
+      return mots.every(m => t.includes(' ' + m.replace(/[^a-z0-9.]+/g, ' ').trim()));
+    });
+  }
+
   /** Contrôle une sortie groupée. Retourne le premier problème en clair, ou null. */
   function verifierSorties(lignes) {
     if (!lignes.length) return 'Ajoutez au moins une tôle.';
@@ -115,7 +154,7 @@
     };
   }
 
-  const api = { dateLocale, bornesPeriode, formatPoids, prochainsIds, regrouperSorties, verifierSorties, lireEmplacement, dansZone, comparerEmplacements };
+  const api = { dateLocale, bornesPeriode, formatPoids, prochainsIds, regrouperSorties, verifierSorties, lireEmplacement, dansZone, comparerEmplacements, tolesSousSeuil, chercher };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.CalculsStock = api;
 })(typeof window !== 'undefined' ? window : globalThis);

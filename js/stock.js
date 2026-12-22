@@ -221,7 +221,7 @@ const Stock = (() => {
   let _sections  = null;        // données de sections.json (pour les modales)
   let _sectionActive = 'stock';  // 'stock' | 'admin'
   let _ongletAdmin   = 'stockage';
-  let _onglet        = 'synthese';
+  let _onglet        = 'accueil';
   let _estVisiteurAnonyme = false; // visiteur "Consulter sans connexion" — accès très restreint
   let _synTab          = 'profils';
   let _synProfilsTous  = false;
@@ -309,7 +309,7 @@ const Stock = (() => {
     _estVisiteurAnonyme = session?.anonyme === true;
     if (!_estVisiteurAnonyme) return;
 
-    ['synthese', 'plan'].forEach(onglet => {
+    ['accueil', 'synthese', 'plan'].forEach(onglet => {
       document.querySelector(`.sous-onglet[data-onglet="${onglet}"]`)?.style.setProperty('display', 'none');
     });
     document.getElementById('stock-alerte-mes-demandes')?.style.setProperty('display', 'none');
@@ -409,7 +409,7 @@ const Stock = (() => {
     _initialiserModales();
     _initStickyTop();
 
-    if (_estVisiteurAnonyme) _basculerOnglet('profils');
+    _basculerOnglet(_estVisiteurAnonyme ? 'profils' : 'accueil');
     _ouvrirZoneScannee();
 
     // Rafraîchissement automatique (demandes + ajouts en attente) pour les admins
@@ -596,6 +596,7 @@ const Stock = (() => {
 
   function _filtrer() {
     if (!_data) return;
+    if (_onglet === 'accueil')  { _rendreAccueil(); return; }
     if (_onglet === 'synthese') { _rendreSynthese(); return; }
 
     // Récupérer le profil courant pour masquer les éléments refusés
@@ -667,7 +668,11 @@ const Stock = (() => {
     if (!scan) return;
     const zone = _racks.find(r => r.id === scan.id);
     if (!zone) return _notif('Cette zone de stockage n\'existe plus — étiquette à remplacer', 'alerte');
-    _filtreZone = { nom: zone.nom, allee: scan.allee };
+    _ouvrirZone(zone, scan.allee);
+  }
+
+  function _ouvrirZone(zone, allee = '') {
+    _filtreZone = { nom: zone.nom, allee };
     const { profil, tole } = _contenuZone();
     _basculerOnglet(!profil && tole ? 'toles' : 'profils');
   }
@@ -692,6 +697,146 @@ const Stock = (() => {
       <strong>📍 ${_e(_filtreZone.nom)}${_filtreZone.allee ? ` · allée ${_e(_filtreZone.allee)}` : ''}</strong>
       ${btn('profils', n.profil, 'profilé')}${btn('toles', n.tole, 'tôle')}
       <button data-zone-fermer>✕ Tout le stock</button>`;
+  }
+
+  /** Ouvre la liste des éléments en attente de validation. */
+  function _traiterAttente() {
+    _filtreZone = null;
+    _activerSectionStock();
+    // Onglets contenant un élément à traiter ; un nouveau clic passe au suivant
+    const aTraiter = [['profils', 'profil'], ['toles', 'tole']].filter(([, cat]) => _data.barres.some(b =>
+      b.categorie === cat && b.statut !== 'archivee' &&
+      (b.statut === 'en_attente' || _demandes.some(d => d.id_barre === b.id)))).map(([o]) => o);
+    const cible = aTraiter.find(o => !(_filtreEnAttente && o === _onglet)) || aTraiter[0] || 'profils';
+    _resetFiltres(cible);
+    _basculerOnglet(cible);
+    _filtreEnAttente = true;
+    _majBadgeAttente();
+    _filtrer();
+  }
+
+  /* ── Accueil : recherche et alertes ──────────────────────────────── */
+
+  const _MAX_RESULTATS = 8;
+
+  function _libelleElement(b) {
+    return b.categorie === 'profil'
+      ? `${b.section_type || ''} ${b.designation || ''}`.trim()
+      : `Tôle ${b.epaisseur_mm} mm ${_LABEL_TYPE_TOLE[b.type_tole] || b.type_tole || ''}`.trim();
+  }
+
+  function _tailleElement(b) {
+    return b.categorie === 'profil' ? `${(b.longueur_m || 0).toFixed(2).replace('.', ',')} m`
+      : `${b.largeur_mm}×${b.longueur_mm} · ${b.quantite} pièce${b.quantite > 1 ? 's' : ''}${b.is_chute ? ' · chute' : ''}`;
+  }
+
+  function _indexRecherche() {
+    const index = _racks.map(r => ({ type: 'zone', id: r.id, titre: r.nom, detail: 'Voir le contenu', texte: r.nom }));
+    _data.barres.filter(b => b.statut !== 'archivee' && b.statut !== 'refuse').forEach(b => {
+      const titre = _libelleElement(b), chantier = _labelChantier(b.chantier_affectation) || b.chantier_affectation;
+      index.push({
+        type: b.categorie, id: b.id, titre,
+        detail: [_tailleElement(b), b.lieu_stockage, chantier ? `→ ${chantier}` : ''].filter(Boolean).join(' · '),
+        texte: [b.id, titre, `${b.section_type || ''}${b.designation || ''}`, b.categorie === 'tole' ? `${b.largeur_mm}x${b.longueur_mm} ${b.longueur_mm}` : '',
+          b.is_chute ? 'chute' : '', b.classe_acier, b.lieu_stockage, chantier, b.ref_commande, b.fournisseur, b.commentaire].join(' '),
+      });
+    });
+    if (Auth.hasRight('can_edit')) _consommables.forEach(c => index.push({
+      type: 'consommable', id: c.id, titre: c.description, detail: `${c.qte ?? 0} en stock`,
+      texte: [c.description, c.reference, c.categorie].join(' '),
+    }));
+    return index;
+  }
+
+  const _LIBELLES_RECHERCHE = { zone: 'Zones', profil: 'Profilés', tole: 'Tôles', consommable: 'Consommables' };
+
+  function _rendreRecherche() {
+    const z = document.getElementById('accueil-resultats');
+    const requete = document.getElementById('accueil-recherche').value.trim();
+    document.getElementById('accueil-alertes').hidden = !!requete;
+    if (!requete) { z.innerHTML = ''; return; }
+    const trouves = CalculsStock.chercher(_indexRecherche(), requete);
+    if (!trouves.length) { z.innerHTML = `<p class="accueil-vide">Rien en stock pour « ${_e(requete)} »</p>`; return; }
+    z.innerHTML = Object.entries(_LIBELLES_RECHERCHE).map(([type, libelle]) => {
+      const groupe = trouves.filter(e => e.type === type);
+      if (!groupe.length) return '';
+      const reste = groupe.length - _MAX_RESULTATS;
+      return `<h3>${libelle} (${groupe.length})</h3>${groupe.slice(0, _MAX_RESULTATS).map(e => _ligneAccueil({
+        titre: e.titre, detail: e.detail, droite: ['profil', 'tole'].includes(type) ? e.id : '', action: type, id: e.id,
+      })).join('')}${reste > 0 ? `<p class="accueil-vide">et ${reste} autre${reste > 1 ? 's' : ''} : précisez la recherche</p>` : ''}`;
+    }).join('');
+  }
+
+  function _ligneAccueil({ titre, detail, droite = '', action, id = '', classe = '' }) {
+    return `<button class="accueil-ligne ${classe}" data-accueil="${action}" data-id="${_e(String(id))}">
+      <span><strong>${_e(titre)}</strong><small>${_e(detail)}</small></span><em>${_e(droite)}</em></button>`;
+  }
+
+  function _rendreAccueil() {
+    const z = document.getElementById('accueil-alertes');
+    if (!z || !_data) return;
+    const m2 = v => `${v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} m²`;
+    const sections = [];
+
+    if (Auth.hasRight('can_validate')) {
+      const ajouts = _data.barres.filter(b => b.statut === 'en_attente').map(b => _ligneAccueil({
+        titre: `Ajout : ${_libelleElement(b)}`, detail: `${_tailleElement(b)} · par ${b.ajoute_par || '—'}`, droite: b.id, action: 'attente' }));
+      const demandes = _demandes.map(d => _ligneAccueil({
+        titre: `Demande de ${d.demandeur || '—'}`, detail: `${d.id_barre} pour ${_labelChantier(d.chantier_demande) || d.chantier_demande}`, droite: d.id, action: 'attente' }));
+      sections.push(['À valider', [...ajouts, ...demandes]]);
+    } else {
+      const libelle = { en_attente: 'En attente', valide: 'Acceptée', refuse: 'Refusée' };
+      sections.push(['Mes demandes', _mesDemandesActives().map(d => _ligneAccueil({
+        titre: `${libelle[d.statut]} : ${d.id_barre}`, detail: _labelChantier(d.chantier_demande) || d.chantier_demande, droite: d.id, action: 'mes-demandes' }))]);
+    }
+
+    sections.push(['Tôles à réapprovisionner', _tolesSousSeuil().map(t => _ligneAccueil({
+      titre: `${t.epaisseur} mm ${_LABEL_TYPE_TOLE[t.type] || t.type || ''}`.trim(),
+      detail: t.surface ? `${m2(t.surface)} en stock, seuil ${m2(t.seuil)}` : `Plus rien en stock, seuil ${m2(t.seuil)}`,
+      droite: t.surface ? `${Math.round(t.surface / t.seuil * 100)} %` : 'Rupture',
+      action: 'seuil', id: `${t.epaisseur}|${t.type || ''}`, classe: t.surface ? '' : 'critique' }))]);
+
+    if (Auth.hasRight('can_edit')) sections.push(['Consommables à racheter', _consommables
+      .filter(c => c.seuil_alerte > 0 && (c.qte ?? 0) <= c.seuil_alerte)
+      .sort((a, b) => a.qte / a.seuil_alerte - b.qte / b.seuil_alerte)
+      .map(c => _ligneAccueil({
+        titre: c.description, detail: `${c.qte ?? 0} en stock, seuil ${c.seuil_alerte}`, droite: c.qte ? '' : 'Rupture',
+        action: 'consommable', id: c.id, classe: c.qte ? '' : 'critique' }))]);
+
+    z.innerHTML = sections.filter(([, l]) => l.length).map(([titre, lignes]) =>
+      `<section><h3>${titre} (${lignes.length})</h3>${lignes.join('')}</section>`).join('')
+      || '<p class="accueil-vide">Aucune alerte : rien à valider, rien sous les seuils.</p>';
+    _rendreRecherche();
+  }
+
+  function _attacherAccueil() {
+    document.getElementById('accueil-recherche')?.addEventListener('input', _rendreRecherche);
+    document.getElementById('zone-accueil')?.addEventListener('click', e => {
+      const l = e.target.closest('[data-accueil]');
+      if (!l) return;
+      const id = l.dataset.id;
+      switch (l.dataset.accueil) {
+        case 'profil':       return ouvrirDetailProfil(id);
+        case 'tole':         return ouvrirDetailTole(id);
+        case 'attente':      return _traiterAttente();
+        case 'mes-demandes': return _ouvrirMesDemandes();
+        case 'zone':         return _ouvrirZone(_racks.find(r => r.id === id));
+        case 'seuil': {
+          const [ep, type] = id.split('|');
+          _resetFiltres('toles');
+          _basculerOnglet('toles');
+          _filtresT.epaisseur.add(ep);
+          if (type) _filtresT.type.add(type);
+          return _filtrer();
+        }
+        case 'consommable': {
+          _basculerOnglet('consommables');
+          const champ = document.getElementById('conso-recherche');
+          champ.value = _consoRecherche = _consommables.find(c => c.id === id).description;
+          return _rendreConsommables();
+        }
+      }
+    });
   }
 
   function _filtrerProfils(source) {
@@ -1106,20 +1251,8 @@ const Stock = (() => {
     return (t.largeur_mm / 1000) * (t.longueur_mm / 1000);
   }
 
-  /**
-   * Calcule la surface totale (m²) restante par épaisseur pour l'alerte.
-   * Le seuil est lu depuis _seuils (localStorage), pas depuis les tôles.
-   * Retourne un Map<epaisseur_mm, { surface, seuil }>
-   */
-  function _surfacesParEpaisseur() {
-    const map = new Map();
-    (_data?.barres || []).forEach(b => {
-      if (b.categorie !== 'tole' || b.statut === 'archivee') return;
-      const ep = b.epaisseur_mm;
-      if (!map.has(ep)) map.set(ep, { surface: 0, seuil: _seuils[ep] || 0 });
-      map.get(ep).surface += _surfaceTole(b) * (b.quantite || 1);
-    });
-    return map;
+  function _tolesSousSeuil() {
+    return CalculsStock.tolesSousSeuil(_data.barres.filter(b => b.categorie === 'tole'), _seuils);
   }
 
   const COLS_EDITABLES_TOLE = new Set(['epaisseur', 'quantite', 'lieu', 'dispo']);
@@ -3062,6 +3195,7 @@ ${hasT ? `
 
     _filtreEnAttente = false;
     _majBadgeAttente();
+    if (!['profils', 'toles'].includes(onglet)) _filtreZone = null;
 
     document.querySelectorAll('.sous-onglet').forEach(b => {
       b.classList.toggle('actif', b.dataset.onglet === onglet);
@@ -3084,11 +3218,16 @@ ${hasT ? `
     const zsyn  = document.getElementById('zone-synthese');
     const zplan = document.getElementById('zone-plan');
     const zcon  = document.getElementById('zone-consommables');
+    const estAcc  = onglet === 'accueil';
+    const zacc    = document.getElementById('zone-accueil');
+    if (zacc) zacc.hidden = !estAcc;
+    document.body.classList.toggle('sur-accueil', estAcc);
     const estSyn  = onglet === 'synthese';
     const estPlan = onglet === 'plan';
     const estCon  = onglet === 'consommables';
-    if (ztab)  ztab.style.display  = (estSyn || estPlan || estCon) ? 'none' : '';
-    if (zpied) zpied.style.display = (estSyn || estPlan || estCon) ? 'none' : '';
+    const sansTableau = estAcc || estSyn || estPlan || estCon;
+    if (ztab)  ztab.style.display  = sansTableau ? 'none' : '';
+    if (zpied) zpied.style.display = sansTableau ? 'none' : '';
     if (zsyn)  zsyn.style.display  = estSyn  ? '' : 'none';
     if (zplan) zplan.style.display = estPlan ? '' : 'none';
     if (zcon)  zcon.style.display  = estCon  ? '' : 'none';
@@ -3099,6 +3238,7 @@ ${hasT ? `
 
     // Titre dynamique selon l'onglet
     const titres = {
+      accueil: 'Accueil — Stock LBF',
       profils: 'Stock Profilés — LBF', toles: 'Stock Tôles — LBF',
       archivees: 'Stock Archivées — LBF', synthese: 'Synthèse Stock — LBF',
       plan: 'Plan stock — LBF', consommables: 'Consommables — LBF'
@@ -3303,18 +3443,7 @@ ${hasT ? `
   function _majAlerteSeuil() {
     const badge = document.getElementById('badge-stock-bas');
     if (!badge || !_data) return;
-    const parTypeEp = {};
-    (_data?.barres || []).forEach(b => {
-      if (b.categorie !== 'tole' || b.statut === 'archivee') return;
-      const k = `${b.type_tole || '?'}|${b.epaisseur_mm}`;
-      if (!parTypeEp[k]) parTypeEp[k] = { surface: 0, ep: b.epaisseur_mm };
-      parTypeEp[k].surface += _surfaceTole(b) * (b.quantite || 1);
-    });
-    let nb = 0;
-    Object.values(parTypeEp).forEach(({ surface, ep }) => {
-      const seuil = _seuils[ep] || 0;
-      if (seuil > 0 && surface < seuil) nb++;
-    });
+    const nb = _tolesSousSeuil().length;
     badge.style.display = nb > 0 ? 'inline-flex' : 'none';
     const span = badge.querySelector('.stock-bas-nb');
     if (span) span.textContent = nb;
@@ -3649,19 +3778,8 @@ ${hasT ? `
     });
 
     // Bannière demandes : clic pour basculer sur Profilés filtré sur les en_attente
-    document.getElementById('stock-alerte-demandes')?.addEventListener('click', () => {
-      _activerSectionStock();
-      // Onglets contenant un élément à traiter ; un nouveau clic passe au suivant
-      const aTraiter = [['profils', 'profil'], ['toles', 'tole']].filter(([, cat]) => _data.barres.some(b =>
-        b.categorie === cat && b.statut !== 'archivee' &&
-        (b.statut === 'en_attente' || _demandes.some(d => d.id_barre === b.id)))).map(([o]) => o);
-      const cible = aTraiter.find(o => !(_filtreEnAttente && o === _onglet)) || aTraiter[0] || 'profils';
-      _resetFiltres(cible);
-      _basculerOnglet(cible);
-      _filtreEnAttente = true;
-      _majBadgeAttente();
-      _filtrer();
-    });
+    document.getElementById('stock-alerte-demandes')?.addEventListener('click', _traiterAttente);
+    _attacherAccueil();
 
     // Bannière personnelle : mes demandes traitées
     document.getElementById('stock-alerte-mes-demandes')?.addEventListener('click', _ouvrirMesDemandes);
