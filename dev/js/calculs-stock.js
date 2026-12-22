@@ -35,6 +35,24 @@
     return Array.from({ length: nombre }, (_, i) => `${prefixe}${String(max + 1 + i).padStart(4, '0')}`);
   }
 
+  /** « Rack 3 - D1 » → { zone: 'Rack 3', allee: 'D', etage: 1 } ; zone plate → allée vide. */
+  function lireEmplacement(lieu) {
+    const r = /^(.*) - ([A-Z]+)(\d+)$/.exec(lieu || '');
+    return r ? { zone: r[1], allee: r[2], etage: Number(r[3]) } : { zone: lieu || '', allee: '', etage: 0 };
+  }
+
+  /** L'emplacement appartient-il à la zone (et à l'allée si précisée) ? */
+  function dansZone(lieu, zone, allee = '') {
+    const e = lireEmplacement(lieu);
+    return e.zone === zone && (!allee || e.allee === allee);
+  }
+
+  /** Ordre de parcours d'un rack : allée (A…Z, AA…), puis étage. */
+  function comparerEmplacements(a, b) {
+    const x = lireEmplacement(a), y = lireEmplacement(b);
+    return x.allee.length - y.allee.length || x.allee.localeCompare(y.allee) || x.etage - y.etage;
+  }
+
   /** Contrôle une sortie groupée. Retourne le premier problème en clair, ou null. */
   function verifierSorties(lignes) {
     if (!lignes.length) return 'Ajoutez au moins une tôle.';
@@ -97,7 +115,7 @@
     };
   }
 
-  const api = { dateLocale, bornesPeriode, formatPoids, prochainsIds, regrouperSorties, verifierSorties };
+  const api = { dateLocale, bornesPeriode, formatPoids, prochainsIds, regrouperSorties, verifierSorties, lireEmplacement, dansZone, comparerEmplacements };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.CalculsStock = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -253,6 +253,7 @@ const Stock = (() => {
   let _demandCompteur = 0;      // compteur max des IDs DEM-XXXX connus (Supabase + localStorage)
   let _planImg   = null;        // image plan (base64), chargée au démarrage depuis Supabase
   let _planPos   = {};          // positions racks sur le plan {rackId:{x,y}}, chargées au démarrage
+  let _filtreZone = null;        // { nom, allee } — zone ouverte par QR code
   let _filtreEnAttente = false; // true quand l'admin clique l'alerte pour voir les en_attente
   const _filtresP = { type: new Set(), desig: new Set(), chantier: new Set(), lieu: new Set(), dispo: new Set(), classe: new Set(), origine: new Set(), fournisseur: new Set() };
   const _filtresT = { type: new Set(), classe: new Set(), epaisseur: new Set(), chantier: new Set(), lieu: new Set(), dispo: new Set() };
@@ -319,6 +320,7 @@ const Stock = (() => {
    */
   async function init() {
     await Auth.ready();
+    _memoriserScan();
     Auth.requireAuth();
     Auth.afficherInfosSession('#header-user', '#header-badge');
     Auth.appliquerDroitsDOM();
@@ -408,6 +410,7 @@ const Stock = (() => {
     _initStickyTop();
 
     if (_estVisiteurAnonyme) _basculerOnglet('profils');
+    _ouvrirZoneScannee();
 
     // Rafraîchissement automatique (demandes + ajouts en attente) pour les admins
     if (Auth.hasRight('can_validate')) {
@@ -609,9 +612,11 @@ const Stock = (() => {
       source = _data.barres.filter(b => {
         if (b.statut === 'archivee') return false;
         if (!voirRefus && b.statut === 'refuse') return false;
+        if (_filtreZone && !CalculsStock.dansZone(b.lieu_stockage, _filtreZone.nom, _filtreZone.allee)) return false;
         return _onglet === 'profils' ? b.categorie === 'profil' : b.categorie === 'tole';
       });
     }
+    _majBandeauZone();
 
     let resultats;
     if (_onglet === 'profils') {
@@ -624,6 +629,10 @@ const Stock = (() => {
 
     if (_tri.col) {
       resultats = _trier(resultats);
+    } else if (_filtreZone && _onglet !== 'archivees') {
+      const nom = b => `${b.section_type || ''} ${b.designation || ''}`;
+      resultats = [...resultats].sort((a, b) => CalculsStock.comparerEmplacements(a.lieu_stockage, b.lieu_stockage)
+        || nom(a).localeCompare(nom(b), 'fr', { numeric: true }) || (a.epaisseur_mm || 0) - (b.epaisseur_mm || 0));
     } else if (_onglet === 'toles') {
       // Tri par défaut : épaisseur croissante puis type
       resultats = [...resultats].sort((a, b) => {
@@ -638,6 +647,51 @@ const Stock = (() => {
     _majAlerteSeuil();
 
     if (_onglet === 'archivees') _peuplerDesignationsArchivees(_val('a-type'));
+  }
+
+  /* ── Zone ouverte par QR code (stock.html?zone=<id>&allee=C) ─────── */
+
+  /** Garde la zone scannée pendant un éventuel passage par la page de connexion. */
+  function _memoriserScan() {
+    const p = new URLSearchParams(window.location.search);
+    if (!p.get('zone')) return;
+    try { sessionStorage.setItem('lbf_zone_scannee', JSON.stringify({ id: p.get('zone'), allee: p.get('allee') || '' })); } catch {}
+  }
+
+  function _ouvrirZoneScannee() {
+    let scan = null;
+    try {
+      scan = JSON.parse(sessionStorage.getItem('lbf_zone_scannee'));
+      sessionStorage.removeItem('lbf_zone_scannee');
+    } catch {}
+    if (!scan) return;
+    const zone = _racks.find(r => r.id === scan.id);
+    if (!zone) return _notif('Cette zone de stockage n\'existe plus — étiquette à remplacer', 'alerte');
+    _filtreZone = { nom: zone.nom, allee: scan.allee };
+    const { profil, tole } = _contenuZone();
+    _basculerOnglet(!profil && tole ? 'toles' : 'profils');
+  }
+
+  function _contenuZone() {
+    const n = { profil: 0, tole: 0 };
+    _data.barres.forEach(b => {
+      if (b.statut !== 'archivee' && b.statut !== 'refuse' && CalculsStock.dansZone(b.lieu_stockage, _filtreZone.nom, _filtreZone.allee))
+        n[b.categorie] += b.categorie === 'tole' ? (b.quantite || 1) : 1;
+    });
+    return n;
+  }
+
+  function _majBandeauZone() {
+    const z = document.getElementById('bandeau-zone');
+    if (!z) return;
+    z.hidden = !_filtreZone || !['profils', 'toles'].includes(_onglet);
+    if (z.hidden) return;
+    const n = _contenuZone();
+    const btn = (onglet, nb, mot) => `<button data-zone-onglet="${onglet}" class="${_onglet === onglet ? 'actif' : ''}">${nb} ${mot}${nb > 1 ? 's' : ''}</button>`;
+    z.innerHTML = `
+      <strong>📍 ${_e(_filtreZone.nom)}${_filtreZone.allee ? ` · allée ${_e(_filtreZone.allee)}` : ''}</strong>
+      ${btn('profils', n.profil, 'profilé')}${btn('toles', n.tole, 'tôle')}
+      <button data-zone-fermer>✕ Tout le stock</button>`;
   }
 
   function _filtrerProfils(source) {
@@ -4027,6 +4081,21 @@ ${hasT ? `
     }
 
     // ── Barre d'actions groupées ──
+    document.getElementById('bandeau-zone')?.addEventListener('click', e => {
+      const onglet = e.target.closest('[data-zone-onglet]')?.dataset.zoneOnglet;
+      if (onglet) return _basculerOnglet(onglet);
+      if (!e.target.closest('[data-zone-fermer]')) return;
+      _filtreZone = null;
+      window.history.replaceState(null, '', window.location.pathname);
+      _filtrer();
+    });
+    document.getElementById('btn-etiquettes-zones')?.addEventListener('click', () =>
+      _imprimerEtiquettes([..._racks].sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { numeric: true })).map(r => ({ rack: r, allee: '' }))));
+    document.getElementById('admin-racks-liste')?.addEventListener('click', e => {
+      const rack = _racks.find(r => r.id === e.target.closest('[data-rack-qr]')?.dataset.rackQr);
+      if (rack) _imprimerEtiquettes([{ rack, allee: '' },
+        ...(rack.nb_allees > 1 ? Array.from({ length: rack.nb_allees }, (_, i) => ({ rack, allee: _labelAllee(i) })) : [])]);
+    });
     document.getElementById('btn-sel-sortir')?.addEventListener('click', () => {
       const ids = [..._selectionIds].filter(id => { const t = _parId(id); return t?.statut === 'valide' && t.quantite > 0; });
       if (!ids.length) return _notif('Aucune tôle sélectionnée n\'est en stock', 'alerte');
@@ -9673,6 +9742,60 @@ ${hasT ? `
     }
   }
 
+  let _libQr = null;
+  function _chargerLibQr() {
+    return _libQr ??= new Promise((ok, ko) => {
+      const s = document.createElement('script');
+      s.src = '../js/vendor/qrcode-generator-1.4.4.js';
+      s.onload = ok;
+      s.onerror = () => { _libQr = null; ko(new Error('bibliothèque QR introuvable')); };
+      document.head.append(s);
+    });
+  }
+
+  /** Étiquettes QR des zones, au format planche A4 de 8 (99,1 × 67,7 mm). */
+  async function _imprimerEtiquettes(zones) {
+    if (!zones.length) return _notif('Aucune zone à étiqueter', 'alerte');
+    const w = window.open('', '_blank'); // avant tout await, sinon le navigateur bloque la fenêtre
+    if (!w) return _notif('Popup bloquée — autoriser les popups pour ce site', 'erreur');
+    try { await _chargerLibQr(); } catch(e) { w.close(); return _notif('Étiquettes impossibles — ' + e.message, 'erreur'); }
+
+    const logoUrl = new URL('../assets/Logo_LBF.png', window.location.href).href;
+    const etiquettes = zones.map(({ rack, allee }) => {
+      const url = new URL('stock.html', window.location.href);
+      url.search = new URLSearchParams({ zone: rack.id, ...(allee && { allee }) });
+      url.hash = '';
+      const qr = window.qrcode(0, 'M');
+      qr.addData(url.href);
+      qr.make();
+      return `<div class="et"><img src="${logoUrl}" alt="Le Bras Frères"><div class="qr">${qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>
+        <div><b>${_e(rack.nom)}</b>${allee ? `<strong>Allée ${allee}</strong>` : ''}</div></div>`;
+    });
+    const pages = [];
+    for (let i = 0; i < etiquettes.length; i += 8) pages.push(`<section>${etiquettes.slice(i, i + 8).join('')}</section>`);
+
+    w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Étiquettes QR — Stock Métallerie</title><style>
+      @page { size: A4; margin: 0; }
+      * { box-sizing: border-box; margin: 0; }
+      body { font-family: Arial, sans-serif; color: #000; }
+      .info { padding: 12px 16px; background: #fff3cd; font-size: 14px; line-height: 1.5; }
+      section { width: 210mm; height: 296mm; padding: 13mm 4.65mm; display: grid; grid-template: repeat(4, 67.7mm) / repeat(2, 99.1mm); column-gap: 2.5mm; break-after: page; }
+      section:last-of-type { break-after: auto; }
+      .et { display: grid; grid-template: 14mm 40mm / 40mm 1fr; gap: 4mm 5mm; align-items: center; align-content: center; padding: 4mm 6mm; overflow: hidden; }
+      .qr svg { display: block; width: 40mm; height: 40mm; }
+      b { display: block; font-size: 30pt; line-height: 1.05; overflow-wrap: anywhere; }
+      strong { display: block; font-size: 18pt; margin-top: 2mm; }
+      .et img { grid-column: 1 / -1; display: block; width: 71mm; height: 14mm; object-fit: contain; object-position: left; }
+      @media screen { .et { outline: 1px dashed #bbb; } }
+      @media print { .info { display: none; } }
+    </style></head><body>
+      <div class="info">Planche de 8 étiquettes (99,1 × 67,7 mm) ou papier ordinaire. Imprimer à <strong style="display:inline;font-size:inherit">100 %</strong>, sans ajustement à la page.
+      ${window.location.pathname.includes('/dev/') ? '<br><strong style="display:inline;font-size:inherit">Version de test : ces étiquettes ouvrent le site de test. Ne pas les coller à l\'atelier.</strong>' : ''}</div>
+      ${pages.join('')}
+      <script>window.onload = () => window.print();<\/script></body></html>`);
+    w.document.close();
+  }
+
   async function _imprimerPlanStock() {
     const logoUrl = new URL('../assets/Logo_LBF.png', window.location.href).href;
     const img = _chargerPlanImg() || PLAN_PROVISOIRE_SRC;
@@ -11070,6 +11193,7 @@ ${hasT ? `
               <td>${etageLabel}</td>
               <td style="color:#888;font-size:12px">${plat ? 'Zone plate' : `${nb} emplacement${nb > 1 ? 's' : ''}`}</td>
               <td class="admin-ch-actions">
+                <button class="admin-rack-qr" data-rack-qr="${_e(r.id)}" title="Étiquettes QR : la zone${r.nb_allees > 1 ? ' et chaque allée' : ''}">QR</button>
                 <button class="admin-ref-edit" data-rack-id="${_e(r.id)}" title="Modifier">✎</button>
                 <button class="admin-ref-del" data-rack-id="${_e(r.id)}" data-nom="${_e(r.nom)}" title="Supprimer">✕</button>
               </td>

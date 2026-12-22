@@ -797,6 +797,12 @@
     .cco-mobile-label { display:none; }
     .cco-ligne.sts-ligne { grid-template-columns:1fr 80px 32px; grid-template-areas:none; }
     .sts-ligne .cco-cell-ref, .sts-ligne .cco-cell-qte, .sts-ligne .cco-cell-suppr { grid-area:auto; min-width:0; }
+    .bandeau-zone { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 14px; margin-bottom:8px; background:#fff; border-left:5px solid var(--rouge); }
+    .bandeau-zone[hidden] { display:none; }
+    .bandeau-zone strong { font-size:17px; margin-right:6px; }
+    .bandeau-zone button { min-height:40px; padding:0 14px; border:1px solid #bbb; border-radius:20px; background:#fff; font:bold 13px Tahoma,sans-serif; cursor:pointer; }
+    .bandeau-zone button.actif { background:var(--vert); border-color:var(--vert); color:#fff; }
+    .admin-rack-qr { padding:3px 8px; border:1px solid #bbb; border-radius:3px; background:#fff; font-weight:bold; font-size:11px; cursor:pointer; }
     .sts-info { margin-top:4px; font-size:12px; font-weight:bold; color:#333; }
     #sts-erreur { margin-top:10px; color:var(--rouge); font-weight:bold; }
     #sts-erreur:not(.visible) { display:none; }
@@ -2243,6 +2249,7 @@
   <div id="filtre-panel"></div>
 
   <div class="zone-tableau">
+    <div id="bandeau-zone" class="bandeau-zone" hidden></div>
     <!-- ── BARRE SÉLECTION GROUPÉE ──────────────────────────────── -->
     <div id="barre-selection" class="barre-selection">
       <span class="barre-sel-count"><span id="barre-sel-nb">0</span> sélectionné(s)</span>
@@ -2298,6 +2305,7 @@
       <!-- Stockage -->
       <div id="admin-panel-stockage" class="admin-panel">
         <h3 class="admin-panel-titre">Zones de stockage</h3>
+        <button id="btn-etiquettes-zones" class="btn-modale btn-modale-gris" style="margin-bottom:12px">Imprimer les étiquettes QR des zones</button>
         <div id="admin-racks-liste" class="admin-ref-liste" style="max-height:380px"></div>
         <div class="admin-ref-section-titre" style="margin-top:20px">Ajouter une zone de stock</div>
         <div class="admin-rack-form">
@@ -3862,8 +3870,8 @@
   <script src="../auth/auth.js?v=20261222"></script>
   <script src="../js/profils-utils.js?v=20260422"></script>
   <script src="../js/comptes.js?v=20260505"></script>
-  <script src="../js/calculs-stock.js?v=20261222d"></script>
-  <script src="../js/stock.js?v=20261222d"></script>
+  <script src="../js/calculs-stock.js?v=20261222e"></script>
+  <script src="../js/stock.js?v=20261222e"></script>
 
 </body>
 </html>
