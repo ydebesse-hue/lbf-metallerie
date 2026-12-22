@@ -9760,16 +9760,17 @@ ${hasT ? `
     if (!w) return _notif('Popup bloquée — autoriser les popups pour ce site', 'erreur');
     try { await _chargerLibQr(); } catch(e) { w.close(); return _notif('Étiquettes impossibles — ' + e.message, 'erreur'); }
 
-    const logoUrl = new URL('../assets/Logo_LBF.png', window.location.href).href;
+    const logoUrl = new URL('../assets/Icone_LBF.png', window.location.href).href;
     const etiquettes = zones.map(({ rack, allee }) => {
       const url = new URL('stock.html', window.location.href);
       url.search = new URLSearchParams({ zone: rack.id, ...(allee && { allee }) });
       url.hash = '';
-      const qr = window.qrcode(0, 'M');
+      const qr = window.qrcode(0, 'H'); // correction maximale : le logo masque le centre
       qr.addData(url.href);
       qr.make();
-      return `<div class="et"><img src="${logoUrl}" alt="Le Bras Frères"><div class="qr">${qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>
-        <div><b>${_e(rack.nom)}</b>${allee ? `<strong>Allée ${allee}</strong>` : ''}</div></div>`;
+      return `<div class="et"><b>${_e(rack.nom)}${allee ? ` · Allée ${allee}` : ''}</b>
+        <div class="qr">${qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}<img src="${logoUrl}" alt=""></div>
+        <span>Scannez-moi</span></div>`;
     });
     const pages = [];
     for (let i = 0; i < etiquettes.length; i += 8) pages.push(`<section>${etiquettes.slice(i, i + 8).join('')}</section>`);
@@ -9781,11 +9782,12 @@ ${hasT ? `
       .info { padding: 12px 16px; background: #fff3cd; font-size: 14px; line-height: 1.5; }
       section { width: 210mm; height: 296mm; padding: 13mm 4.65mm; display: grid; grid-template: repeat(4, 67.7mm) / repeat(2, 99.1mm); column-gap: 2.5mm; break-after: page; }
       section:last-of-type { break-after: auto; }
-      .et { display: grid; grid-template: 14mm 40mm / 40mm 1fr; gap: 4mm 5mm; align-items: center; align-content: center; padding: 4mm 6mm; overflow: hidden; }
-      .qr svg { display: block; width: 40mm; height: 40mm; }
-      b { display: block; font-size: 30pt; line-height: 1.05; overflow-wrap: anywhere; }
-      strong { display: block; font-size: 18pt; margin-top: 2mm; }
-      .et img { grid-column: 1 / -1; display: block; width: 71mm; height: 14mm; object-fit: contain; object-position: left; }
+      .et { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.5mm; padding: 2mm 4mm; overflow: hidden; text-align: center; }
+      .et b { font-size: 24pt; line-height: 1; white-space: nowrap; }
+      .et span { font-size: 13pt; line-height: 1; font-weight: bold; }
+      .qr { position: relative; width: 44mm; height: 44mm; }
+      .qr svg { display: block; width: 100%; height: 100%; }
+      .qr img { position: absolute; inset: 0; margin: auto; width: 9mm; height: 9mm; padding: .7mm; background: #fff; object-fit: contain; }
       @media screen { .et { outline: 1px dashed #bbb; } }
       @media print { .info { display: none; } }
     </style></head><body>
