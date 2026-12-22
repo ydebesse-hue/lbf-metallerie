@@ -68,3 +68,16 @@ test('sortie groupée : contrôle du stock cumulé et des chutes', () => {
   assert.match(C.verifierSorties([{ tole: t, qte: 1, chute: true, chute_largeur: 1200, chute_longueur: 5 }]), /dépasse/);
   assert.equal(C.verifierSorties([{ tole: t, qte: 1 }, { tole: t, qte: 2, chute: true, chute_largeur: 500, chute_longueur: 500 }]), null);
 });
+
+test('zone : Rack 1 ne contient pas Rack 10, et l\'allée A pas AA', () => {
+  assert.equal(C.dansZone('Rack 1 - C3', 'Rack 1'), true);
+  assert.equal(C.dansZone('Rack 10 - C3', 'Rack 1'), false);
+  assert.equal(C.dansZone('Int', 'Int'), true);
+  assert.equal(C.dansZone('Rack 1 - AA2', 'Rack 1', 'A'), false);
+  assert.equal(C.dansZone('Rack 1 - AA2', 'Rack 1', 'AA'), true);
+  assert.equal(C.dansZone(null, 'Int'), false);
+});
+
+test('ordre de parcours : allée puis étage', () => {
+  assert.deepEqual(['R - AA1', 'R - B1', 'R - A10', 'R - A2'].sort(C.comparerEmplacements), ['R - A2', 'R - A10', 'R - B1', 'R - AA1']);
+});
