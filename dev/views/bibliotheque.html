@@ -914,10 +914,10 @@ header {
 .deb-source { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:10px; margin:6px 0 16px; }
 .deb-source label { display:flex; align-items:center; gap:12px; padding:12px 14px; border:2px solid #ccc; border-radius:6px; cursor:pointer; }
 .deb-source label:has(:checked) { border-color:#d2232a; background:#fdf3f3; }
-.deb-source input, .deb-choix input { width:20px; height:20px; flex:none; accent-color:#d2232a; }
-.deb-source strong, .deb-source small, .deb-choix strong, .deb-choix small { display:block; }
-.deb-source strong, .deb-choix strong { font-size:15px; }
-.deb-source small, .deb-choix small { font-size:12px; color:#666; }
+.deb-source input, .deb-table input { width:20px; height:20px; flex:none; accent-color:#d2232a; }
+.deb-source strong, .deb-source small { display:block; }
+.deb-source strong { font-size:15px; }
+.deb-source small { font-size:12px; color:#666; }
 .deb-dispo-titre, .deb-vide { margin:14px 0 8px; font-size:14px; }
 #deb-total { align-self:center; margin-left:auto; font-size:14px; }
 #deb-resultat { scroll-margin-top:130px; }
@@ -933,13 +933,18 @@ header {
 .deb-trait span.chute { background:#cfd3d8; color:#222; border:none; }
 .deb-trait span.perte { background:repeating-linear-gradient(45deg,#eee,#eee 4px,#bbb 4px,#bbb 6px); color:#222; border:none; }
 .deb-detail { margin-top:4px; font-size:13px; color:#444; }
-.deb-choix { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin-bottom:10px; }
-.deb-choix label { display:flex; align-items:center; gap:10px; min-height:48px; padding:6px 10px; border:1px solid #ccc; border-radius:6px; background:#fff; cursor:pointer; }
-.deb-choix.inactif { opacity:.5; }
+.deb-dispo-cadre { max-height:300px; overflow:auto; margin-bottom:10px; border:1px solid #ddd; }
+.deb-table { width:100%; max-width:640px; border-collapse:collapse; font-size:13px; }
+.deb-table th { position:sticky; top:0; padding:5px 8px; background:#f0f0f0; color:#555; font-size:12px; text-align:left; }
+.deb-table td { padding:3px 8px; border-top:1px solid #eee; }
+.deb-table td:nth-child(2) { font-weight:bold; white-space:nowrap; }
+.deb-table td:nth-child(3) { white-space:nowrap; }
+.deb-table td:first-child { width:34px; }
+.deb-table label { display:block; padding:4px 0; cursor:pointer; }
+.deb-table.inactif { opacity:.5; }
 .deb-manque { padding:10px 12px; margin-bottom:14px; background:#fdecea; color:#a5171d; font-weight:bold; font-size:14px; }
 @media (max-width:700px) {
   .deb-ligne { grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1fr) 36px; gap:6px; }
-  .deb-choix { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .deb-ligne input, .deb-ligne select { font-size:16px; }
   #panel-debit { padding:12px 12px 40px; }
   #panel-debit .calc-conv-grille { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; }
@@ -1483,7 +1488,7 @@ header {
 <script src="../js/bibliotheque.js?v=20260703"></script>
 <script src="../js/calcul-toles.js?v=20260723b"></script>
 <script src="../js/calculs-debit.js?v=20261223b"></script>
-<script src="../js/debit.js?v=20261223b"></script>
+<script src="../js/debit.js?v=20261223c"></script>
 <script src="../js/comparateur-profils.js?v=20260705b"></script>
 <script>
 /* ══════════════════════════════════════════════

@@ -127,9 +127,15 @@ function _debRendreDispo() {
   const total = barres.reduce((s, b) => s + b.mm, 0);
   z.innerHTML = `
     <p class="deb-dispo-titre"><strong>${barres.length} barre${barres.length > 1 ? 's' : ''} disponible${barres.length > 1 ? 's' : ''}</strong> · ${(total / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} m au total</p>
-    <div class="deb-choix${_debSource() === 'commande' ? ' inactif' : ''}">${barres.map(b => `
-      <label><input type="checkbox" data-barre="${_debEsc(b.id)}" ${b.choisie ? 'checked' : ''} ${_debSource() === 'commande' ? 'disabled' : ''}>
-        <span><strong>${_debMm(b.mm)} mm</strong><small>${[b.id, b.lieu_stockage, b.incertaine ? 'nuance non renseignée' : '', b.disponibilite !== 'disponible' ? 'affectée à ce chantier' : ''].filter(Boolean).map(_debEsc).join(' · ')}</small></span></label>`).join('')}</div>
+    <div class="deb-dispo-cadre"><table class="deb-table${_debSource() === 'commande' ? ' inactif' : ''}">
+      <thead><tr><th></th><th>Longueur (mm)</th><th>N°</th><th>Emplacement</th><th>Nuance</th></tr></thead>
+      <tbody>${barres.map(b => `<tr>
+        <td><input type="checkbox" id="deb-b-${_debEsc(b.id)}" data-barre="${_debEsc(b.id)}" aria-label="Utiliser ${_debEsc(b.id)}" ${b.choisie ? 'checked' : ''} ${_debSource() === 'commande' ? 'disabled' : ''}></td>
+        <td><label for="deb-b-${_debEsc(b.id)}">${_debMm(b.mm)}</label></td>
+        <td>${_debEsc(b.id)}</td>
+        <td>${_debEsc(b.lieu_stockage || '—')}</td>
+        <td>${_debEsc(b.classe_acier || 'inconnue')}${b.disponibilite !== 'disponible' ? ' · affectée' : ''}</td></tr>`).join('')}</tbody>
+    </table></div>
     ${note}`;
 }
 
