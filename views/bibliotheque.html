@@ -357,56 +357,11 @@ header {
   gap: 10px 16px;
   margin-bottom: 12px;
 }
-
-.calc-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.calc-table th {
-  background: var(--noir);
-  color: white;
-  font-family: Impact, sans-serif;
-  font-size: 10px;
-  letter-spacing: .5px;
-  padding: 7px 8px;
-  text-align: right;
-  white-space: nowrap;
-}
-.calc-table th:first-child { text-align: left; }
-.calc-table td { padding: 4px 6px; border-bottom: 1px solid #eee; text-align: right; white-space: nowrap; }
-.calc-table td:first-child { text-align: left; font-weight: bold; }
-.calc-table tbody tr:hover { background: #fafafa; }
-.calc-table input[type="number"],
-.calc-table input[type="text"] {
-  width: 74px; padding: 3px 5px; border: 1px solid #ccc; border-radius: 3px;
-  text-align: right; font-size: 12px; font-family: inherit;
-}
-
-/* Colonne Épaisseur figée au défilement horizontal */
-#rep-table th:first-child,
-#rep-table td:first-child {
-  position: sticky;
-  left: 0;
-  z-index: 2;
-  background: var(--noir);
-}
-#rep-table td:first-child { background: #fff; box-shadow: 2px 0 4px rgba(0,0,0,.08); }
-#rep-table tbody tr:hover td:first-child { background: #fafafa; }
-#rep-table tr.calc-ligne-alerte td:first-child { background: #fdecea; }
-.calc-conv-grille input[readonly],
-.calc-table input[readonly] {
+.calc-conv-grille input[readonly]{
   background: #eee;
   color: #888;
   border-color: #ddd;
   cursor: not-allowed;
-}
-.calc-table td.calc-cell-calc,
-.calc-table [data-rep-total-poids],
-.calc-table [data-rep-total-surface] {
-  background: #f0f0f0;
-  color: #777;
-}
-.calc-ligne-alerte td { background: #fdecea; }
-.calc-ligne-alerte td.calc-cell-calc { background: #fbdad6; }
-.calc-btn-suppr {
-  background: none; border: none; color: var(--rouge); cursor: pointer; font-size: 14px; padding: 0 4px;
 }
 
 /* ══════════════════════════════════════════════
@@ -460,6 +415,53 @@ header {
   .search { width: 140px; }
 }
 
+/* ── Calcul tôles ── */
+#panel-calcul-toles [hidden] { display:none; }
+#panel-calcul-toles .fr input, #panel-calcul-toles .fr select, #panel-calcul-toles .fr textarea, #tol-chantier { min-height:40px; font-size:16px; }
+#tol-chantier { padding:0 10px; border:1px solid #bbb; border-radius:3px; background:#fff; max-width:260px; }
+#tol-etat { align-self:center; color:#666; font-size:13px; }
+.tol-grille { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px 12px; }
+.tol-trois { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px 12px; }
+#panel-calcul-toles .tol-trois input { min-height:50px; font:bold 22px Arial,sans-serif; }
+#panel-calcul-toles .tol-trois input.source { border:2px solid #d2232a; background:#fdf3f3; }
+#tol-reponse { margin-top:6px; padding:12px 14px; border-radius:6px; background:#f3f3f3; font-size:15px; line-height:1.45; }
+.tol-reglages { display:flex; flex-wrap:wrap; gap:4px 18px; align-items:end; margin-bottom:8px; } .tol-reglages .fr { width:190px; }
+.tol-cadre { overflow-x:auto; border:2px solid #1e1e23; border-radius:6px; background:#fff; } .tol-cadre:has(> p) { border:0; }
+#tol-table { width:100%; border-collapse:collapse; font-size:14px; }
+#tol-table th { padding:7px 6px; border-bottom:2px solid #ccc; font-size:13px; text-align:left; vertical-align:bottom; }
+#tol-table .tol-groupes th { border:0; border-left:1px solid #55575f; background:#1e1e23; color:#fff; }
+#tol-table th button, .tol-x button, .tol-cmd td button { padding:4px 8px; border:none; background:none; color:#d2232a; font-size:15px; cursor:pointer; }
+#tol-table td { padding:5px 4px; border-bottom:1px solid #e5e5e5; }
+#tol-table select, #tol-table input, .tol-cmd input:not([type=checkbox]) { width:100%; min-height:38px; padding:0 6px; border:1px solid #bbb; border-radius:4px; background:#fff; font:14px Arial,sans-serif; }
+#tol-table input, .tol-cmd input { text-align:right; } #tol-table input { min-width:76px; font-weight:bold; }
+#tol-table [data-champ=epaisseur], #tol-table [data-champ=nuance] { min-width:80px; } #tol-table [data-champ=type] { min-width:104px; } #tol-table [data-champ=format] { min-width:118px; }
+#tol-table .n, .tol-liste .n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+#tol-table .tol-r { padding-inline:8px; } .tol-r strong, .tol-r small, .tol-liste small { display:block; } .tol-r small, .tol-liste small { color:#666; font-size:12px; }
+.tol-stock strong { color:#2c5f34; } .tol-commander { background:#fdf3f3; } .tol-commander strong { color:#d2232a; }
+#tol-table tfoot td, .tol-cmd tfoot td { padding:9px 8px; border:0; border-top:2px solid #ccc; font-weight:bold; }
+.tol-liste { width:100%; border-collapse:collapse; font-size:14px; }
+.tol-liste th { padding:7px 8px; border-bottom:2px solid #ccc; color:#666; font-size:12px; text-align:left; } .tol-liste td { padding:7px 8px; border-bottom:1px solid #e5e5e5; }
+.tol-cmd th { border:0; background:#1e1e23; color:#fff; } .tol-cmd input[type=checkbox] { display:block; width:22px; height:22px; accent-color:#d2232a; }
+.tol-cmd td:first-child { width:42px; } .tol-cmd td:has(> [data-nombre]) { width:100px; } .tol-cmd input.tol-texte { text-align:left; } .tol-off td:not(:first-child) { opacity:.45; }
+.tol-deux { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,650px); gap:18px; margin-top:16px; align-items:start; }
+.tol-moitie { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; }
+#tol-mail { padding:12px 14px; border:1px solid #ccc; border-radius:6px; } #tol-mail > p { padding:4px 0; border-bottom:1px solid #e5e5e5; font-size:14px; overflow-wrap:anywhere; } #tol-mail small { color:#666; }
+.tol-corps { margin-top:12px; overflow-x:auto; }
+#tol-envoi { margin-top:14px; padding:12px 14px; border:2px solid #2c5f34; border-radius:6px; font-size:14px; }
+@media (max-width:1050px) { .tol-deux { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:760px) {
+  #panel-calcul-toles { padding:12px 12px 40px; } #panel-calcul-toles .calc-bloc { padding:14px 12px; }
+  .tol-grille { grid-template-columns:repeat(2,minmax(0,1fr)); } .tol-reglages .fr { width:calc(50% - 9px); }
+  .tol-large { display:none; } .tol-cmd, .tol-cmd input:not([type=checkbox]) { font-size:13px; } .tol-cmd th, .tol-cmd td { padding:7px 3px; } .tol-cmd td:first-child { width:28px; } .tol-cmd td:has(> [data-nombre]) { width:46px; } .tol-cmd td button { padding:4px; }
+  .tol-cadre:has(> #tol-table) { border:0; overflow:visible; }
+  #tol-table { min-width:0!important; } #tol-table thead { display:none; } #tol-table, #tol-table tbody, #tol-table tfoot { display:block; }
+  #tol-table tbody tr, #tol-table tfoot tr { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px 8px; margin-bottom:12px; padding:10px; border:2px solid #1e1e23; border-radius:6px; }
+  #tol-table td, #tol-table td.n, #tol-table tfoot td { grid-column:span 3; padding:0; border:0; text-align:left; } #tol-table select, #tol-table input { min-width:0!important; font-size:16px; }
+  #tol-table td::before { content:attr(data-l); display:block; color:#666; font-size:12px; font-weight:normal; }
+  #tol-table .tol-besoin { grid-column:1/-1; display:grid; grid-template-columns:1fr 130px; align-items:center; } #tol-table .tol-besoin::before { color:#222; font-size:15px; }
+  #tol-table .tol-r { grid-column:span 2; padding:6px 0 0; border-top:1px solid #e5e5e5; white-space:normal; } .tol-aucun, #tol-table tfoot td:last-child { display:none; }
+  #tol-table .tol-x, #tol-table tfoot td:first-child { grid-column:1/-1; } .tol-x button { padding:0; font-size:0; } .tol-x button::after { content:"Retirer cette épaisseur"; font-size:14px; text-decoration:underline; }
+}
 /* ── Bibliothèque ── */
 .bib-chercher { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; }
 .bib-chercher input[type=search] { min-height:48px; padding:0 14px; border:1px solid #bbb; border-radius:6px; background:#fff; font:18px Arial,sans-serif; }
@@ -650,92 +652,67 @@ header {
 </div>
 
 <div id="panel-calcul-toles" class="calc-wrap" style="display:none">
-
-  <!-- BLOC 1 — Convertisseur rapide -->
-  <div class="calc-bloc">
-    <h3>Convertisseur rapide</h3>
-    <p class="calc-aide">Renseigne l'épaisseur et le poids : la surface nécessaire se calcule automatiquement.</p>
-    <div class="calc-conv-grille">
-      <div class="fr">
-        <label>Épaisseur (mm)</label>
-        <input type="number" id="cv-epaisseur" step="1" placeholder="6" oninput="calcConvertisseur()">
-      </div>
-      <div class="fr">
-        <label>Poids total (kg)</label>
-        <input type="number" id="cv-poids" step="5" placeholder="—" oninput="calcConvertisseur()">
-      </div>
-      <div class="fr">
-        <label>Surface nécessaire (m²)</label>
-        <input type="number" id="cv-surface" step="0.01" placeholder="—" readonly>
-      </div>
+  <div class="calc-bloc" id="tol-fichier" hidden>
+    <h3>Le calcul</h3>
+    <div class="deb-fiche">
+      <div class="fr"><label for="tol-ouvrir">Calcul enregistré</label><select id="tol-ouvrir"></select></div>
+      <div class="fr"><label for="tol-nom">Nom</label><input type="text" id="tol-nom" maxlength="80" placeholder="Date du jour si vide"></div>
     </div>
-    <p class="calc-aide">Indique ensuite un format de tôle pour connaître le nombre de tôles à commander et la chute.</p>
-    <div class="calc-conv-grille">
-      <div class="fr">
-        <label>Largeur tôle (mm)</label>
-        <input type="number" id="cv-tole-largeur" step="100" value="1500" oninput="calcConvertisseur()">
-      </div>
-      <div class="fr">
-        <label>Longueur tôle (mm)</label>
-        <input type="number" id="cv-tole-longueur" step="100" value="3000" oninput="calcConvertisseur()">
-      </div>
-      <div class="fr">
-        <label>Surface / tôle (m²)</label>
-        <input type="number" id="cv-tole-surface" step="0.01" placeholder="—" readonly>
-      </div>
-      <div class="fr">
-        <label>Nombre de tôles</label>
-        <input type="number" id="cv-tole-nombre" placeholder="—" readonly>
-      </div>
-      <div class="fr">
-        <label>Chute (%)</label>
-        <input type="text" id="cv-chute-pct" placeholder="—" readonly>
-      </div>
-      <div class="fr">
-        <label>Surface de chute (m²)</label>
-        <input type="number" id="cv-chute-surface" step="0.01" placeholder="—" readonly>
-      </div>
-    </div>
-    <button type="button" class="btn btn-gris" onclick="calcReinitialiserConvertisseur()">↺ Réinitialiser</button>
-  </div>
-
-  <!-- BLOC 2 — Répartition des besoins par chantier -->
-  <div class="calc-bloc">
-    <h3>Répartition des besoins par chantier</h3>
-    <p class="calc-aide">Trois épaisseurs par défaut (6 / 10 / 15 mm) — renseigne la qualité, le format de tôle (1500×3000 mm par défaut) et le poids de tôles par chantier. Les surfaces se cumulent et donnent le nombre de tôles à commander (arrondi au supérieur) avec le taux de chute.</p>
-    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px">
-      <select id="rep-sel-chantier" class="sel"></select>
-      <button type="button" class="btn btn-rouge" onclick="calcAjouterChantierRepartition()">+ Ajouter ce chantier</button>
-      <button type="button" class="btn btn-gris" onclick="calcToggleNouveauChantier()">+ Nouveau chantier</button>
-    </div>
-    <div id="rep-nouveau-chantier" style="display:none;margin-bottom:10px;padding:8px;background:#f5f5f5;border-radius:6px;border:1px solid #ddd">
-      <div style="display:flex;gap:6px;margin-bottom:5px;flex-wrap:wrap">
-        <input type="text" id="rep-new-affaire" placeholder="N° affaire" style="width:110px">
-        <input type="text" id="rep-new-ville" placeholder="Ville" style="flex:1;min-width:120px">
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <input type="text" id="rep-new-nom" placeholder="Nom du chantier *" style="flex:1;min-width:150px">
-        <button type="button" class="btn btn-vert" onclick="calcConfirmerNouveauChantier()">✓ Créer</button>
-        <button type="button" class="btn btn-gris" onclick="calcToggleNouveauChantier(false)">✗</button>
-      </div>
-    </div>
-    <div style="overflow-x:auto">
-      <table class="calc-table" id="rep-table"></table>
-    </div>
-    <datalist id="rep-epaisseurs-dispo">
-      <option value="2"><option value="4"><option value="6"><option value="8"><option value="10">
-      <option value="12"><option value="15"><option value="20"><option value="25"><option value="30">
-    </datalist>
-    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:10px">
-      <button type="button" class="btn btn-gris" onclick="calcAjouterLigneRepartition()">+ Ajouter une ligne</button>
-      <button type="button" class="btn btn-gris" onclick="calcCopierTableauRepartition()">📋 Copier le tableau</button>
-      <button type="button" class="btn btn-gris" onclick="calcEffacerRepartition()">Effacer le tableau</button>
-      <label style="font-size:12px;display:flex;align-items:center;gap:5px">
-        <input type="checkbox" id="rep-copie-detail" checked> Inclure le détail par chantier
-      </label>
+    <div class="deb-actions">
+      <button type="button" class="btn btn-rouge" data-tol="enregistrer">Enregistrer</button>
+      <button type="button" class="btn btn-gris" data-tol="nouveau">Nouveau calcul</button>
+      <button type="button" class="btn btn-gris" id="tol-supprimer" data-tol="supprimer" hidden>Supprimer</button>
+      <span id="tol-etat" aria-live="polite"></span>
     </div>
   </div>
-
+  <p id="tol-message" class="deb-erreur" role="alert"></p>
+  <div class="calc-bloc">
+    <h3>Calcul rapide</h3>
+    <p class="calc-aide">Remplissez une seule des trois cases, les deux autres se calculent. Sans marge pour les chutes.</p>
+    <div class="tol-grille" id="tol-rapide"></div>
+    <div class="tol-trois">
+      <div class="fr"><label for="tol-v-kg">Poids (kg)</label><input id="tol-v-kg" data-source="kg" inputmode="decimal"></div>
+      <div class="fr"><label for="tol-v-m2">Surface (m²)</label><input id="tol-v-m2" data-source="m2" inputmode="decimal"></div>
+      <div class="fr"><label for="tol-v-nb">Tôles entières</label><input id="tol-v-nb" data-source="nb" inputmode="numeric"></div>
+    </div>
+    <p id="tol-reponse" role="status"></p>
+  </div>
+  <div class="calc-bloc">
+    <h3>Besoins par chantier</h3>
+    <div class="tol-reglages">
+      <div class="fr"><label for="tol-unite">Saisir en</label><select id="tol-unite"><option value="kg">poids (kg)</option><option value="m2">surface (m²)</option></select></div>
+      <div class="fr"><label for="tol-marge">Marge pour les chutes (%)</label><input type="text" id="tol-marge" inputmode="decimal"></div>
+      <label class="deb-case"><input type="checkbox" id="tol-chutes"> Utiliser aussi les chutes du stock</label>
+    </div>
+    <div class="tol-cadre"><table id="tol-table"></table></div>
+    <div class="deb-actions">
+      <button type="button" class="btn btn-gris" data-tol="ligne">+ Épaisseur</button>
+      <select id="tol-chantier" aria-label="Ajouter un chantier"></select>
+    </div>
+  </div>
+  <div class="calc-bloc"><h3>À prendre en stock</h3><div id="tol-prendre"></div></div>
+  <div class="calc-bloc">
+    <h3>Commande</h3>
+    <p class="calc-aide">Remplie d'après le tableau des besoins. Corrigez un nombre, décochez une ligne ou ajoutez-en une.</p>
+    <div class="tol-cadre" id="tol-commande"></div>
+    <div class="deb-actions"><button type="button" class="btn btn-gris" data-tol="libre">+ Ligne libre</button></div>
+    <div class="tol-deux">
+      <div>
+        <div class="tol-moitie">
+          <div class="fr"><label for="tol-livraison">Livraison souhaitée</label><input type="date" id="tol-livraison"></div>
+          <div class="fr"><label for="tol-lieu">Lieu de livraison</label><select id="tol-lieu"><option>Atelier</option><option>Chantier</option></select></div>
+        </div>
+        <div class="fr"><label for="tol-remarque">Remarque pour les achats</label><textarea id="tol-remarque" rows="3" placeholder="Facultatif"></textarea></div>
+      </div>
+      <div id="tol-mail"></div>
+    </div>
+    <div class="deb-actions">
+      <button type="button" class="btn btn-rouge" id="tol-envoyer" data-tol="envoyer">Envoyer au service achat</button>
+      <button type="button" class="btn btn-gris" id="tol-imprimer" data-tol="imprimer">Imprimer ou PDF</button>
+      <button type="button" class="btn btn-gris" id="tol-copier" data-tol="copier">Copier le tableau</button>
+    </div>
+    <div id="tol-envoi" role="status" hidden></div>
+  </div>
 </div>
 
 <!-- ══════════════════════
@@ -811,8 +788,10 @@ header {
 <script src="../js/calculs-debit.js?v=20261226"></script>
 <script src="../js/calculs-profils.js?v=20261226"></script>
 <script src="../js/bibliotheque.js?v=20261226"></script>
-<script src="../js/calcul-toles.js?v=20261225"></script>
 <script src="../js/calculs-stock.js?v=20261223"></script>
+<script src="../js/calculs-toles.js?v=20261227"></script>
+<script src="../js/commande-mail.js?v=20261227"></script>
+<script src="../js/calcul-toles.js?v=20261227"></script>
 <script src="../js/debit.js?v=20261226"></script>
 <script>
 /* ══════════════════════════════════════════════
