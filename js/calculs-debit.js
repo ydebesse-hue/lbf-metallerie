@@ -18,9 +18,13 @@
 
   /** Une barre du stock (type + désignation séparés) correspond-elle à ce profil ? */
   function memeProfil(barre, profil) {
-    const cle = cleProfil(profil), d = barre.designation || '';
-    return [barre.section_type + d, d, /^L/i.test(barre.section_type || '') ? 'L' + d : null]
-      .some(x => x && cleProfil(x) === cle);
+    return clesBarre(barre).includes(cleProfil(profil));
+  }
+
+  /** Clés possibles d'une barre du stock, selon la façon dont sa désignation a été saisie. */
+  function clesBarre({ section_type, designation }) {
+    const d = designation || '';
+    return [section_type + d, d, /^L/i.test(section_type || '') ? 'L' + d : ''].map(cleProfil).filter(Boolean);
   }
 
   function _hasard(graine) {
@@ -411,7 +415,7 @@
     return { lignes, erreurs };
   }
 
-  const api = { nomProfil, cleProfil, memeProfil, plansDeCoupe, pieceRealisable, clePiece, optimiserDebit, debitBarresCourtes, lireTableau };
+  const api = { nomProfil, cleProfil, memeProfil, clesBarre, plansDeCoupe, pieceRealisable, clePiece, optimiserDebit, debitBarresCourtes, lireTableau };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.CalculsDebit = api;
 })(typeof window !== 'undefined' ? window : globalThis);

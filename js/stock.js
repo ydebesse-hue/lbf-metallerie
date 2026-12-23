@@ -416,6 +416,7 @@ const Stock = (() => {
 
     _basculerOnglet(_estVisiteurAnonyme ? 'profils' : 'accueil');
     _ouvrirZoneScannee();
+    _ouvrirProfilDemande();
 
     // Rafraîchissement automatique (demandes + ajouts en attente) pour les admins
     if (Auth.hasRight('can_validate')) {
@@ -674,6 +675,18 @@ const Stock = (() => {
     const zone = _racks.find(r => r.id === scan.id);
     if (!zone) return _notif('Cette zone de stockage n\'existe plus — étiquette à remplacer', 'alerte');
     _ouvrirZone(zone, scan.allee);
+  }
+
+  /** Lien depuis la bibliothèque : ?type=IPE&desig=160 (plusieurs désignations possibles). */
+  function _ouvrirProfilDemande() {
+    const p = new URLSearchParams(window.location.search);
+    if (!p.get('type')) return;
+    _resetFiltres('profils');
+    _basculerOnglet('profils');
+    p.getAll('type').forEach(t => _filtresP.type.add(t));
+    p.getAll('desig').forEach(d => _filtresP.desig.add(d));
+    _filtrer();
+    history.replaceState(null, '', window.location.pathname);
   }
 
   function _ouvrirZone(zone, allee = '') {
