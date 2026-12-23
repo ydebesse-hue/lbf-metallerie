@@ -41,7 +41,9 @@ const _debJour = d => new Date(d).toLocaleDateString('fr-FR');
 const _debPeutEditer = () => Auth.hasRight('can_edit');
 const _debS          = () => Debit.sections[Debit.actif];
 const _debSource     = () => document.querySelector('[name="deb-source"]:checked').value;
-const _debBiblio     = () => (Biblio.data?.standard || []).flatMap(f => f.sections);
+/** Profils de la bibliothèque, nommés avec leur type ; un tube à chaud et à froid de même taille ne compte qu'une fois. */
+const _debBiblio     = () => [...new Map((Biblio.data?.standard || []).flatMap(f => f.sections)
+  .map(s => { const desig = CalculsDebit.nomProfil(s); return [desig, { ...s, desig }]; }).reverse()).values()].reverse();
 const _debSection    = profil => _debBiblio().find(s => CalculsDebit.cleProfil(s.desig) === CalculsDebit.cleProfil(profil));
 const _debLigneVide  = () => ({ longueur: '', quantite: 1, repere: '', angleG: '', angleD: '', forme: 'trapeze' });
 const _debSectionVide = (x = {}) => ({ serie: '', profil: '', nuance: 'S235', lignes: [_debLigneVide()], choix: {}, plan: 0, angles: false, mode: 'max', ...x });

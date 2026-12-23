@@ -4,7 +4,7 @@
  *
  * Outil de calcul à la volée (aucune sauvegarde en base) :
  *   1. Convertisseur rapide (dimensions ↔ poids ↔ prix)
- *   2. Répartition des besoins par chantier
+ *   2. Répartition des besoins par chantier (gardée sur l'appareil)
  *
  * Densité acier : 7.85 kg par m² et par mm d'épaisseur (7850 kg/m³).
  */
@@ -23,6 +23,40 @@ const CalcToles = {
 };
 
 let _repSeq = 0;
+const REPARTITION_CLE = 'lbf_repartition_toles';
+
+/** « 1 250,5 » ou « 1250.5 » → 1250.5 ; vide ou illisible → 0. */
+function _calcNombre(texte) {
+  return parseFloat(String(texte ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
+}
+
+/** La répartition est gardée sur cet appareil : elle survit au rechargement de la page. */
+function _calcSauver() {
+  try {
+    localStorage.setItem(REPARTITION_CLE, JSON.stringify({ chantiers: CalcToles.chantiersRepartition, lignes: CalcToles.lignesRepartition }));
+  } catch {}
+}
+
+function _calcRestaurer() {
+  let b = null;
+  try { b = JSON.parse(localStorage.getItem(REPARTITION_CLE)); } catch {}
+  if (!b?.lignes?.length) return;
+  CalcToles.lignesRepartition   = b.lignes;
+  CalcToles.chantiersRepartition = b.chantiers || [];
+  _repSeq = Math.max(...b.lignes.map(l => l.id));
+}
+
+function _calcLignesDepart() {
+  CalcToles.lignesRepartition = [6, 10, 15].map(ep => ({ id: ++_repSeq, epaisseur: ep, qualite: 'S235', largeur: 1500, longueur: 3000, poids: {} }));
+}
+
+function calcEffacerRepartition() {
+  if (!confirm('Effacer tout le tableau de répartition ?')) return;
+  CalcToles.chantiersRepartition = [];
+  _calcLignesDepart();
+  calcRendreSelectChantier();
+  calcRendreTableRepartition();
+}
 
 function _calcEsc(val) {
   if (val == null) return '';
@@ -46,11 +80,8 @@ async function calcInit() {
     CalcToles.chantiers = [];
   }
 
-  if (!CalcToles.lignesRepartition.length) {
-    [6, 10, 15].forEach(ep => {
-      CalcToles.lignesRepartition.push({ id: ++_repSeq, epaisseur: ep, qualite: 'S235', largeur: 1500, longueur: 3000, poids: {} });
-    });
-  }
+  _calcRestaurer();
+  if (!CalcToles.lignesRepartition.length) _calcLignesDepart();
 
   calcRendreSelectChantier();
   calcRendreTableRepartition();
@@ -290,6 +321,7 @@ function calcRendreTableRepartition() {
 
   table.innerHTML = thead + `<tbody>${tbody}</tbody>`;
   CalcToles.lignesRepartition.forEach(l => calcMajRepartition(l.id));
+  _calcSauver();
 }
 
 function calcMajRepartition(id) {
@@ -297,10 +329,10 @@ function calcMajRepartition(id) {
   const ligne = CalcToles.lignesRepartition.find(l => l.id === id);
   if (!tr || !ligne) return;
 
-  const ep       = parseFloat(tr.querySelector('[data-rep-field="epaisseur"]').value) || 0;
+  const ep       = _calcNombre(tr.querySelector('[data-rep-field="epaisseur"]').value);
   const qualite  = tr.querySelector('[data-rep-field="qualite"]').value;
-  const largeur  = parseFloat(tr.querySelector('[data-rep-field="largeur"]').value) || 0;
-  const longueur = parseFloat(tr.querySelector('[data-rep-field="longueur"]').value) || 0;
+  const largeur  = _calcNombre(tr.querySelector('[data-rep-field="largeur"]').value);
+  const longueur = _calcNombre(tr.querySelector('[data-rep-field="longueur"]').value);
   ligne.epaisseur = ep;
   ligne.qualite   = qualite;
   ligne.largeur   = largeur;
@@ -312,7 +344,7 @@ function calcMajRepartition(id) {
   let totalSurface = 0;
   CalcToles.chantiersRepartition.forEach(c => {
     const inp   = tr.querySelector(`[data-rep-chantier="${c.id}"]`);
-    const poids = parseFloat(inp?.value) || 0;
+    const poids = _calcNombre(inp?.value);
     ligne.poids[c.id] = poids;
     const surfaceChantier = ep > 0 ? poids / (ep * DENSITE_ACIER) : 0;
     const cellSurface = tr.querySelector(`[data-rep-surface="${c.id}"]`);
@@ -331,5 +363,5 @@ function calcMajRepartition(id) {
   tr.querySelector('[data-rep-surface-toles]').textContent = surfaceCommandee.toFixed(2) + ' m²';
   tr.querySelector('[data-rep-total-poids]').textContent = poidsBrut ? poidsBrut.toFixed(0) + ' kg' : '0 kg';
   tr.querySelector('[data-rep-chute]').textContent = totalSurface > 0 ? tauxChute.toFixed(1) + ' %' : '—';
+  _calcSauver();
 }
-

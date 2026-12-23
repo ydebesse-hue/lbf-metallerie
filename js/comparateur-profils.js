@@ -16,6 +16,9 @@ const CompProfils = {
 
 let _compUid = 0;
 
+/** « RHS 100×50×4 (à froid) » */
+const _compNom = s => CalculsDebit.nomProfil(s) + (s.fabrication ? ` (à ${s.fabrication})` : '');
+
 function _compEsc(val) {
   if (val == null) return '';
   return String(val)
@@ -48,7 +51,7 @@ function compMajDesignations() {
   const sections = fam ? fam.sections : [];
 
   selDesig.innerHTML = sections.map((s, i) => {
-    return `<option value="${i}">${_compEsc(s.desig)}</option>`;
+    return `<option value="${i}">${_compEsc(_compNom(s))}</option>`;
   }).join('');
 }
 
@@ -108,7 +111,7 @@ function compRechercher() {
     return;
   }
 
-  zone.innerHTML = `<table class="calc-table"><thead><tr>
+  zone.innerHTML = `<table class="calc-table comp-table-resultats"><thead><tr>
       <th style="text-align:left">Famille</th>
       <th style="text-align:left">Désignation</th>
       <th>Hauteur (mm)</th>
@@ -116,10 +119,10 @@ function compRechercher() {
       <th></th>
     </tr></thead><tbody>${resultats.map((r, i) => `<tr>
       <td style="text-align:left">${_compEsc(r.famille)}</td>
-      <td style="text-align:left">${_compEsc(r.section.desig)}</td>
+      <td style="text-align:left">${_compEsc(_compNom(r.section))}</td>
       <td>${r.hauteur ?? '—'}</td>
       <td>${r.largeur ?? '—'}</td>
-      <td><button type="button" class="btn btn-rouge" onclick="compAjouterResultat(${i})">+ Ajouter</button></td>
+      <td><button type="button" class="btn btn-rouge" onclick="compAjouterResultat(${i})" aria-label="Ajouter ${_compEsc(_compNom(r.section))}">+<span> Ajouter</span></button></td>
     </tr>`).join('')}</tbody></table>`;
 
   CompProfils._resultatsRecherche = resultats;
@@ -129,7 +132,7 @@ function compAjouterResultat(index) {
   const r = (CompProfils._resultatsRecherche || [])[index];
   if (!r) return;
 
-  const dejaPresent = CompProfils.sections.some(c => c.famille === r.famille && c.section.desig === r.section.desig);
+  const dejaPresent = CompProfils.sections.some(c => c.section === r.section);
   if (dejaPresent) { alert('Ce profilé est déjà dans le comparatif.'); return; }
 
   CompProfils.sections.push({ uid: ++_compUid, famille: r.famille, section: r.section, longueur: 6 });
@@ -150,7 +153,7 @@ function compAjouterSection() {
   const section = fam.sections[parseInt(selDesig.value, 10)];
   if (!section) return;
 
-  const dejaPresent = CompProfils.sections.some(c => c.famille === fam.famille && c.section.desig === section.desig);
+  const dejaPresent = CompProfils.sections.some(c => c.section === section);
   if (dejaPresent) { alert('Ce profilé est déjà dans le comparatif.'); return; }
 
   CompProfils.sections.push({ uid: ++_compUid, famille: fam.famille, section, longueur: 6 });
@@ -199,7 +202,7 @@ function compRendreTable() {
 
   // Une ligne par section comparée
   const lignes = cols.map((c, i) => {
-    const nomSection = `${c.famille} — ${c.section.desig}`;
+    const nomSection = `${c.famille} — ${_compNom(c.section)}`;
     const poids = (c.section.pml || 0) * (c.longueur || 0);
     let row = `<tr><td style="text-align:left">${_compEsc(nomSection)}</td>`;
     labels.forEach(label => {
