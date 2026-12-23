@@ -41,6 +41,20 @@
     return r ? { zone: r[1], allee: r[2], etage: Number(r[3]) } : { zone: lieu || '', allee: '', etage: 0 };
   }
 
+  /** Tous les emplacements d'un rack (« Rack 1 - B4 ») ; une zone plate n'en a qu'un, son nom. */
+  function lieuxDuRack({ nom, nb_allees, nb_etages }) {
+    if (!nb_allees || !nb_etages) return [nom];
+    const allee = i => (i >= 26 ? allee(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + i % 26);
+    return Array.from({ length: nb_allees }, (_, a) => Array.from({ length: nb_etages }, (_, e) => `${nom} - ${allee(a)}${e + 1}`)).flat();
+  }
+
+  /** Débits réservés à rappeler : 7 jours après la réservation, puis 7 jours après chaque « garder encore ». */
+  function debitsARappeler(debits, maintenant = Date.now(), delai = 7) {
+    const jours = d => Math.floor((maintenant - new Date(d)) / 86400000);
+    return debits.filter(d => d.etat === 'reserve' && jours(d.rappel_le || d.reserve_le) >= delai)
+      .map(d => ({ ...d, jours: jours(d.reserve_le) })).sort((a, b) => b.jours - a.jours);
+  }
+
   /** L'emplacement appartient-il à la zone (et à l'allée si précisée) ? */
   function dansZone(lieu, zone, allee = '') {
     const e = lireEmplacement(lieu);
@@ -154,7 +168,7 @@
     };
   }
 
-  const api = { dateLocale, bornesPeriode, formatPoids, prochainsIds, regrouperSorties, verifierSorties, lireEmplacement, dansZone, comparerEmplacements, tolesSousSeuil, chercher };
+  const api = { dateLocale, bornesPeriode, formatPoids, prochainsIds, regrouperSorties, verifierSorties, lireEmplacement, dansZone, comparerEmplacements, tolesSousSeuil, chercher, lieuxDuRack, debitsARappeler };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.CalculsStock = api;
 })(typeof window !== 'undefined' ? window : globalThis);

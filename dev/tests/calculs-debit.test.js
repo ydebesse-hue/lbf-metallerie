@@ -162,8 +162,34 @@ test('reconnaît les profils du stock', () => {
 test('tableau collé depuis Excel : en-tête, colonnes en trop, quantité absente, erreurs', () => {
   const r = D.lireTableau('Longueur\tQté\tRepère\tG\tD\n2 350\t4\tP1\t45\t22,5°\n1800,4\nIPE 160\tS235\t950\t2\n\nabc\t1x');
   assert.deepEqual(r.lignes, [
-    { longueur: 2350, quantite: 4, repere: 'P1', angleG: 45, angleD: 22.5, texte: '' },
-    { longueur: 1800, quantite: 1, repere: '', angleG: 0, angleD: 0, texte: '' },
-    { longueur: 950, quantite: 2, repere: '', angleG: 0, angleD: 0, texte: 'IPE 160' }]);
+    { longueur: 2350, quantite: 4, repere: 'P1', angleG: 45, angleD: 22.5, texte: '', nuance: '' },
+    { longueur: 1800, quantite: 1, repere: '', angleG: 0, angleD: 0, texte: '', nuance: '' },
+    { longueur: 950, quantite: 2, repere: '', angleG: 0, angleD: 0, texte: 'IPE 160', nuance: 'S235' }]);
   assert.equal(r.erreurs.length, 1);
+});
+
+test('barres courtes d\'abord : plan réalisable, jamais plus de manque, stock vidé par le petit bout', () => {
+  let graine = 7;
+  const h = n => (graine = (graine * 48271) % 2147483647) % n;
+  for (let i = 0; i < 60; i++) {
+    const p = { pieces: Array.from({ length: 1 + h(4) }, () => ({ longueur: 300 + h(7000), quantite: 1 + h(4), ...(i % 3 ? {} : { angleG: h(46), angleD: h(46) }) })),
+      stock: Array.from({ length: h(7) }, (_, k) => ({ id: `P${k}`, longueur: 500 + h(9000) })),
+      commerciales: i % 5 ? [6000] : [], purgeNeuf: 30, hauteur: 100, dureeMax: 60 };
+    const court = D.debitBarresCourtes({ ...base, ...p }), manque = r => r.nonPlacees.reduce((s, x) => s + x.longueur * x.quantite, 0);
+    verifier(p, court);
+    assert.ok(manque(court) <= manque(calc(p)) + 1e-6);
+  }
+  const r = D.debitBarresCourtes({ ...base, dureeMax: 200, pieces: [{ longueur: 1000, quantite: 3 }], stock: [{ id: 'L', longueur: 12000 }, { id: 'C', longueur: 1100 }, { id: 'M', longueur: 2300 }] });
+  assert.deepEqual(r.barres.map(b => b.id), ['C', 'M']);
+});
+
+test('barres courtes : une pièce trop longue pour le commerce garde sa barre du stock', () => {
+  const r = D.debitBarresCourtes({ ...base, dureeMax: 200, commerciales: [6000], pieces: [{ longueur: 7000, quantite: 1 }, { longueur: 2900, quantite: 3 }], stock: [{ id: 'A', longueur: 9000 }] });
+  assert.deepEqual(r.nonPlacees, []);
+  assert.equal(r.barres.find(b => b.id === 'A').pieces[0].longueur, 7000);
+});
+
+test('tableau collé : la nuance est reconnue entre le profil et la longueur', () => {
+  assert.equal(D.lireTableau('HEA 100\tS275JR\t2500\t2').lignes[0].nuance, 'S275');
+  assert.equal(D.lireTableau('2500\t2').lignes[0].nuance, '');
 });

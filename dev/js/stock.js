@@ -240,6 +240,7 @@ const Stock = (() => {
     try { return parseInt(localStorage.getItem('lbf_recents_vu_le') || '0', 10); } catch { return 0; }
   })();
   let _racks     = [];  // { id, nom, nb_allees, nb_etages } depuis Supabase
+  let _debits    = [];  // débits de barres (id, nom, chantier, etat, dates), pour le rappel des réservations
   let _lieux     = [...LIEUX_DEFAUT]; // calculés depuis _racks
   let _chantiers    = [];  // { id, nom, numero_affaire, ville } depuis Supabase
   let _fournisseurs = [];  // { id, nom } depuis Supabase
@@ -391,6 +392,10 @@ const Stock = (() => {
       try {
         _consoMouvements = await window.SB.lire('consommables_mouvements', { order: 'date_mouvement' });
       } catch(e) { _consoMouvements = []; }
+
+      try {
+        _debits = Auth.hasRight('can_edit') ? await window.SB.lire('debits', { colonnes: 'id,nom,chantier,etat,reserve_le,rappel_le' }) : [];
+      } catch(e) { _debits = []; }
 
       // Charger les données du plan (positions + image) depuis Supabase
       await _chargerDonnesPlan();
@@ -790,6 +795,9 @@ const Stock = (() => {
         titre: `${libelle[d.statut]} : ${d.id_barre}`, detail: _labelChantier(d.chantier_demande) || d.chantier_demande, droite: d.id, action: 'mes-demandes' }))]);
     }
 
+    if (Auth.hasRight('can_edit')) sections.push(['Débits réservés à confirmer', CalculsStock.debitsARappeler(_debits).map(d => _ligneAccueil({
+      titre: d.nom, detail: `${_labelChantier(d.chantier) || d.chantier} : barres bloquées, coupe non validée`, droite: `${d.jours} jours`, action: 'debit', id: d.id }))]);
+
     sections.push(['Tôles à réapprovisionner', _tolesSousSeuil().map(t => _ligneAccueil({
       titre: `${t.epaisseur} mm ${_LABEL_TYPE_TOLE[t.type] || t.type || ''}`.trim(),
       detail: t.surface ? `${m2(t.surface)} en stock, seuil ${m2(t.seuil)}` : `Plus rien en stock, seuil ${m2(t.seuil)}`,
@@ -818,6 +826,7 @@ const Stock = (() => {
       switch (l.dataset.accueil) {
         case 'profil':       return ouvrirDetailProfil(id);
         case 'tole':         return ouvrirDetailTole(id);
+        case 'debit':        return void (window.location.href = `bibliotheque.html?debit=${encodeURIComponent(id)}`);
         case 'attente':      return _traiterAttente();
         case 'mes-demandes': return _ouvrirMesDemandes();
         case 'zone':         return _ouvrirZone(_racks.find(r => r.id === id));
@@ -1399,16 +1408,7 @@ const Stock = (() => {
 
   /** Génère tous les emplacements d'un rack (ex. "Rack 1 - B4").
    *  Rack avec nb_allees=0 → zone plate : retourne juste [rack.nom]. */
-  function _lieuxDuRack(rack) {
-    if (!rack.nb_allees || !rack.nb_etages) return [rack.nom];
-    const lieux = [];
-    for (let a = 0; a < rack.nb_allees; a++) {
-      for (let e = 1; e <= rack.nb_etages; e++) {
-        lieux.push(`${rack.nom} - ${_labelAllee(a)}${e}`);
-      }
-    }
-    return lieux;
-  }
+  const _lieuxDuRack = CalculsStock.lieuxDuRack;
 
   /** Recalcule _lieux depuis _racks et retourne le tableau */
   function _majLieux() {
@@ -10815,6 +10815,7 @@ ${hasT ? `
     { id: 'racks',                 label: 'Zones de stockage',        pk: 'id',  chkBkp: 'chk-bkp-racks',        chkRaz: 'chk-raz-racks' },
     { id: 'chantiers',             label: 'Chantiers',                pk: 'id',  chkBkp: 'chk-bkp-chantiers',    chkRaz: 'chk-raz-chantiers' },
     { id: 'fournisseurs',          label: 'Fournisseurs',             pk: 'id',  chkBkp: 'chk-bkp-fournisseurs', chkRaz: 'chk-raz-fournisseurs' },
+    { id: 'debits',                label: 'Débits de barres',         pk: 'id',  chkBkp: 'chk-bkp-debits',       chkRaz: 'chk-raz-debits' },
     { id: 'config',                label: 'Configuration',            pk: 'key', chkBkp: 'chk-bkp-config',       chkRaz: 'chk-raz-config' },
   ];
 
