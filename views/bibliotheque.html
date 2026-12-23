@@ -911,6 +911,12 @@ header {
 #deb-coller { margin-top:12px; }
 #deb-coller[hidden] { display:none; }
 #deb-coller button { margin-top:8px; }
+.deb-case { display:flex; align-items:center; gap:8px; margin:6px 0 12px; font-size:14px; cursor:pointer; }
+.deb-case input { width:20px; height:20px; accent-color:#d2232a; }
+#deb-angles-options { max-width:420px; }
+#deb-angles-options select { width:100%; min-height:38px; font-size:14px; }
+#deb-angles-options .calc-aide { margin:6px 0; }
+.deb-ligne.avec-angles { grid-template-columns:minmax(100px,1.2fr) minmax(70px,.6fr) minmax(90px,1fr) minmax(90px,.7fr) minmax(90px,.7fr) minmax(120px,1fr) 40px; }
 .deb-source { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:10px; margin:6px 0 16px; }
 .deb-source label { display:flex; align-items:center; gap:12px; padding:12px 14px; border:2px solid #ccc; border-radius:6px; cursor:pointer; }
 .deb-source label:has(:checked) { border-color:#d2232a; background:#fdf3f3; }
@@ -928,13 +934,15 @@ header {
 .deb-barre { margin-bottom:14px; }
 .deb-barre-titre { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; margin-bottom:4px; }
 .deb-achat .deb-barre-titre strong { color:#d2232a; }
-.deb-trait { display:flex; height:34px; border:1px solid #333; background:#fff; }
-.deb-trait span { display:flex; align-items:center; justify-content:center; overflow:hidden; white-space:nowrap; font-size:12px; font-weight:bold; color:#fff; background:#2c5f34; border-right:2px solid #fff; box-sizing:border-box; }
-.deb-trait span.chute { background:#cfd3d8; color:#222; border:none; }
-.deb-trait span.perte { background:repeating-linear-gradient(45deg,#eee,#eee 4px,#bbb 4px,#bbb 6px); color:#222; border:none; }
+.deb-trait { position:relative; height:34px; border:1px solid #333; background:repeating-linear-gradient(45deg,#eee,#eee 4px,#bbb 4px,#bbb 6px); }
+.deb-trait svg { display:block; width:100%; height:100%; }
+.deb-trait polygon { fill:#2c5f34; }
+.deb-trait rect { fill:#cfd3d8; }
+.deb-trait span { position:absolute; top:50%; transform:translate(-50%,-50%); font-size:12px; font-weight:bold; color:#fff; white-space:nowrap; }
+.deb-trait span.chute { color:#222; }
 .deb-detail { margin-top:4px; font-size:13px; color:#444; }
-.deb-dispo-cadre { max-height:300px; overflow:auto; margin-bottom:10px; border:1px solid #ddd; }
-.deb-table { width:100%; max-width:640px; border-collapse:collapse; font-size:13px; }
+.deb-dispo-cadre { max-width:640px; max-height:300px; overflow:auto; margin-bottom:10px; border:1px solid #ddd; }
+.deb-table { width:100%; border-collapse:collapse; font-size:13px; }
 .deb-table th { position:sticky; top:0; padding:5px 8px; background:#f0f0f0; color:#555; font-size:12px; text-align:left; }
 .deb-table td { padding:3px 8px; border-top:1px solid #eee; }
 .deb-table td:nth-child(2) { font-weight:bold; white-space:nowrap; }
@@ -946,6 +954,8 @@ header {
 @media (max-width:700px) {
   .deb-ligne { grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1fr) 36px; gap:6px; }
   .deb-ligne input, .deb-ligne select { font-size:16px; }
+  .deb-ligne.avec-angles { grid-template-columns:repeat(3,minmax(0,1fr)) 36px; }
+  .deb-ligne.avec-angles > :nth-child(4) { grid-column:1; } .deb-ligne.avec-angles .deb-suppr { grid-row:1; grid-column:4; }
   #panel-debit { padding:12px 12px 40px; }
   #panel-debit .calc-conv-grille { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; }
   #panel-debit .calc-conv-grille input, #panel-debit .calc-conv-grille select { width:100%; min-height:38px; font-size:16px; }
@@ -1159,6 +1169,11 @@ header {
   </div>
   <div class="calc-bloc">
     <h3>2. Les longueurs à couper</h3>
+    <label class="deb-case"><input type="checkbox" id="deb-angles"> Coupes d'angle</label>
+    <div id="deb-angles-options" hidden>
+      <div class="fr"><label for="deb-plan">Angle vu sur</label><select id="deb-plan"></select></div>
+      <p class="calc-aide">0° = coupe droite, 45° = onglet. Longueur hors tout, de pointe à pointe.</p>
+    </div>
     <div id="deb-lignes"></div>
     <div class="deb-actions">
       <button type="button" class="btn btn-gris" id="deb-ajouter">+ Longueur</button>
@@ -1167,7 +1182,7 @@ header {
       <strong id="deb-total"></strong>
     </div>
     <div id="deb-coller" hidden>
-      <label for="deb-coller-texte">Colonnes : longueur en mm, quantité, repère (facultatif)</label>
+      <label for="deb-coller-texte">Colonnes : longueur en mm, quantité, repère, angle gauche, angle droit (les trois derniers sont facultatifs)</label>
       <textarea id="deb-coller-texte" rows="5" placeholder="2350&#9;4&#9;P1"></textarea>
       <button type="button" class="btn btn-rouge" id="deb-coller-ok">Ajouter ces longueurs</button>
     </div>
@@ -1181,8 +1196,10 @@ header {
     <div class="calc-conv-grille">
       <div class="fr"><label for="deb-commerce">Barres à commander (mm)</label><input type="text" id="deb-commerce" placeholder="6000, 12000"></div>
       <div class="fr"><label for="deb-lame">Épaisseur de lame (mm)</label><input type="number" id="deb-lame" min="0" max="20" step="1"></div>
+      <div class="fr"><label for="deb-purge">Purge à chaque bout (mm)</label><input type="number" id="deb-purge" min="0" max="500" step="5"></div>
       <div class="fr"><label for="deb-chute">Garder les chutes dès (mm)</label><input type="number" id="deb-chute" min="0" step="50"></div>
     </div>
+    <label class="deb-case"><input type="checkbox" id="deb-purge-stock"> Purger aussi les barres et chutes du stock</label>
     <button type="button" class="btn btn-rouge" id="deb-calculer">Optimiser le débit</button>
     <p id="deb-message" role="alert"></p>
   </div>
@@ -1487,8 +1504,8 @@ header {
 <script src="../js/profils-utils.js?v=20260413"></script>
 <script src="../js/bibliotheque.js?v=20260703"></script>
 <script src="../js/calcul-toles.js?v=20260723b"></script>
-<script src="../js/calculs-debit.js?v=20261223b"></script>
-<script src="../js/debit.js?v=20261223c"></script>
+<script src="../js/calculs-debit.js?v=20261223d"></script>
+<script src="../js/debit.js?v=20261223d"></script>
 <script src="../js/comparateur-profils.js?v=20260705b"></script>
 <script>
 /* ══════════════════════════════════════════════
