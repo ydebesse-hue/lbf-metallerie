@@ -927,8 +927,8 @@ header {
 .deb-dispo-titre, .deb-vide { margin:14px 0 8px; font-size:14px; }
 #deb-total { align-self:center; margin-left:auto; font-size:14px; }
 #deb-resultat { scroll-margin-top:130px; }
-#deb-message { margin-top:10px; color:#d2232a; font-weight:bold; font-size:14px; }
-#deb-message:empty { display:none; }
+.deb-erreur { margin-top:10px; color:#d2232a; font-weight:bold; font-size:14px; }
+.deb-erreur:empty { display:none; }
 .deb-barre { margin-bottom:14px; }
 .deb-barre-titre { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; margin-bottom:4px; }
 .deb-achat .deb-barre-titre strong { color:#d2232a; }
@@ -958,8 +958,6 @@ header {
 .deb-lieux .invalide { border-color:#d2232a; }
 #panel-debit [hidden] { display:none; }
 #deb-etat { align-self:center; font-size:13px; color:#666; }
-#deb-message-actions { color:#d2232a; font-weight:bold; font-size:14px; margin-top:10px; }
-#deb-message-actions:empty { display:none; }
 #deb-titre-longueurs { margin:18px 0 6px; font-size:16px; }
 .deb-lien { margin-top:16px; padding:8px 0; border:none; background:none; color:#d2232a; text-decoration:underline; font:14px Tahoma,sans-serif; cursor:pointer; }
 .deb-onglets { display:flex; flex-wrap:wrap; gap:8px; padding:6px 0 10px; }
@@ -996,6 +994,8 @@ header {
 .deb-choix dd { margin:0; font-weight:bold; text-align:right; }
 .deb-note { margin-top:10px; }
 #deb-resultat .deb-lieux { margin-top:10px; }
+.deb-pied { margin-top:16px; padding-top:14px; border-top:1px solid #ddd; }
+[id^="deb-choix-"] { scroll-margin-top:130px; }
 .deb-total-choix { margin-top:16px; }
 .deb-ok { color:#2c5f34; }
 .deb-imprimer { margin-top:16px; }
@@ -1252,6 +1252,8 @@ header {
       <textarea id="deb-coller-texte" rows="5" placeholder="IPE 160&#9;S235&#9;2350&#9;4&#9;P1"></textarea>
       <button type="button" class="btn btn-rouge" id="deb-coller-ok">Ajouter ces longueurs</button>
     </div>
+    <div class="deb-actions deb-pied"><button type="button" class="btn btn-rouge" id="deb-calculer-section">Optimiser cette section</button></div>
+    <p id="deb-message-section" class="deb-erreur" role="alert"></p>
     <button type="button" class="deb-lien" id="deb-retirer-section" hidden>Retirer cette section du débit</button>
     </div></div>
   </div>
@@ -1268,8 +1270,8 @@ header {
       <div class="fr"><label for="deb-chute">Garder les chutes dès (mm)</label><input type="number" id="deb-chute" min="0" step="50"></div>
     </div>
     <label class="deb-case"><input type="checkbox" id="deb-purge-stock"> Purger aussi les barres et chutes du stock</label>
-    <button type="button" class="btn btn-rouge" id="deb-calculer">Optimiser le débit</button>
-    <p id="deb-message" role="alert"></p>
+    <button type="button" class="btn btn-rouge" id="deb-calculer">Optimiser tout le débit</button>
+    <p id="deb-message" class="deb-erreur" role="alert"></p>
   </div>
   </div>
   <div id="deb-resultat" aria-live="polite"></div>
@@ -1573,7 +1575,7 @@ header {
 <script src="../js/profils-utils.js?v=20260413"></script>
 <script src="../js/bibliotheque.js?v=20260703"></script>
 <script src="../js/calcul-toles.js?v=20260723b"></script>
-<script src="../js/calculs-debit.js?v=20261224b"></script>
+<script src="../js/calculs-debit.js?v=20261224c"></script>
 <script src="../js/calculs-stock.js?v=20261223"></script>
 <script src="../js/debit.js?v=20261224"></script>
 <script src="../js/comparateur-profils.js?v=20260705b"></script>
