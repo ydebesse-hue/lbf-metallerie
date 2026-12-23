@@ -10829,6 +10829,7 @@ ${hasT ? `
     { id: 'chantiers',             label: 'Chantiers',                pk: 'id',  chkBkp: 'chk-bkp-chantiers',    chkRaz: 'chk-raz-chantiers' },
     { id: 'fournisseurs',          label: 'Fournisseurs',             pk: 'id',  chkBkp: 'chk-bkp-fournisseurs', chkRaz: 'chk-raz-fournisseurs' },
     { id: 'debits',                label: 'Débits de barres',         pk: 'id',  chkBkp: 'chk-bkp-debits',       chkRaz: 'chk-raz-debits' },
+    { id: 'repartitions_toles',    label: 'Calculs de tôles',         pk: 'id',  chkBkp: 'chk-bkp-repartitions', chkRaz: 'chk-raz-repartitions' },
     { id: 'config',                label: 'Configuration',            pk: 'key', chkBkp: 'chk-bkp-config',       chkRaz: 'chk-raz-config' },
   ];
 
@@ -11042,7 +11043,7 @@ ${hasT ? `
 
     if (onglet === 'stockage')     { _rendreRacks(); _rendreAdminPlan(); }
     if (onglet === 'chantiers')    _rendreChantiers();
-    if (onglet === 'fournisseurs') _rendreFournisseurs();
+    if (onglet === 'fournisseurs') { _rendreFournisseurs(); _rendreMailAchats(); }
     if (onglet === 'comptes' && typeof chargerUsers === 'function') chargerUsers();
     if (onglet === 'sauvegarde') {
       const btnExp = document.getElementById('btn-backup-export');
@@ -11300,6 +11301,21 @@ ${hasT ? `
 
   function ouvrirAdminStockage() {
     _activerSectionAdmin('stockage');
+  }
+
+  /** Adresse du service achat, utilisée par la commande du calcul tôles. */
+  async function _rendreMailAchats() {
+    const champ = document.getElementById('admin-mail-achats'), btn = document.getElementById('admin-btn-mail-achats');
+    btn.onclick = async () => {
+      const adresse = champ.value.trim();
+      if (!champ.checkValidity()) return _notif('Adresse mail invalide', 'erreur');
+      btn.disabled = true;
+      try { await window.SB.sauvegarderConfig('mail_achats', adresse || null); _notif('Adresse du service achat enregistrée', 'succes'); }
+      catch (err) { console.error('[Admin]', err); _notif('Adresse non enregistrée : réessayez', 'erreur'); }
+      finally { btn.disabled = false; }
+    };
+    try { champ.value = await window.SB.lireConfig('mail_achats') || ''; }
+    catch (err) { console.error('[Admin]', err); _notif('Adresse du service achat illisible', 'alerte'); }
   }
 
   function _rendreRacks() {
