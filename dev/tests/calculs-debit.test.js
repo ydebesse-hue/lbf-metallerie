@@ -193,3 +193,31 @@ test('tableau collé : la nuance est reconnue entre le profil et la longueur', (
   assert.equal(D.lireTableau('HEA 100\tS275JR\t2500\t2').lignes[0].nuance, 'S275');
   assert.equal(D.lireTableau('2500\t2').lignes[0].nuance, '');
 });
+
+test('nom d\'un tube : son type est ajouté, les autres profils sont déjà nommés', () => {
+  assert.equal(D.nomProfil({ serie: 'RHS', desig: '100×50×4' }), 'RHS 100×50×4');
+  assert.equal(D.nomProfil({ serie: 'CHS', desig: 'ø48.3×3' }), 'CHS ø48.3×3');
+  assert.equal(D.nomProfil({ serie: 'L égale', desig: 'L 50×50×5' }), 'L 50×50×5');
+  assert.ok(D.memeProfil({ section_type: 'RHS', designation: '100x50x4' }, 'RHS 100×50×4'));
+  assert.ok(D.memeProfil({ section_type: 'CHS', designation: 'ø48.3×3' }, 'CHS ø48.3×3'));
+});
+
+test('bibliothèque de secours : les masses correspondent aux dimensions', () => {
+  const PI = Math.PI;
+  const aire = {
+    I: s => 2 * s.b * s.tf + (s.h - 2 * s.tf) * s.tw + (4 - PI) * s.r ** 2,
+    U: s => 2 * s.b * s.tf + (s.h - 2 * s.tf) * s.tw + (2 - PI / 2) * s.r ** 2,
+    L: s => s.t * (s.a + s.b - s.t) + (1 - PI / 4) * s.r1 ** 2 / 2,
+    T: s => 2 * s.e * (s.a + (s.b || s.a) - 2 * s.e) - (4 - PI) * (s.re ** 2 - s.ri ** 2),
+    C: s => PI * s.e * (s.d - s.e),
+  };
+  const type = s => /^(IPE|HE)/.test(s) ? 'I' : s === 'UPE' ? 'U' : /^L/.test(s) ? 'L' : /^[SR]HS$/.test(s) ? 'T' : s === 'CHS' ? 'C' : null;
+  let n = 0;
+  require('../data/sections.json').standard.flatMap(f => f.sections).forEach(s => {
+    const f = aire[type(s.serie)];
+    if (!f) return;
+    n++;
+    assert.ok(Math.abs(f(s) * 7.85e-3 / s.pml - 1) < 0.015, `${s.serie} ${s.desig} : ${(f(s) * 7.85e-3).toFixed(2)} calculé, ${s.pml} indiqué`);
+  });
+  assert.ok(n > 300);
+});

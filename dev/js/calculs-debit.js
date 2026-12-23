@@ -11,6 +11,11 @@
       .replace(/[×*]/g, 'x').replace(/,/g, '.').replace(/[\sø]+/g, '');
   }
 
+  /** « 100×50×4 » de la série RHS → « RHS 100×50×4 » ; les autres désignations portent déjà leur type. */
+  function nomProfil({ serie, desig }) {
+    return /^[\dø]/.test(desig) ? `${serie} ${desig}` : desig;
+  }
+
   /** Une barre du stock (type + désignation séparés) correspond-elle à ce profil ? */
   function memeProfil(barre, profil) {
     const cle = cleProfil(profil), d = barre.designation || '';
@@ -406,7 +411,7 @@
     return { lignes, erreurs };
   }
 
-  const api = { cleProfil, memeProfil, plansDeCoupe, pieceRealisable, clePiece, optimiserDebit, debitBarresCourtes, lireTableau };
+  const api = { nomProfil, cleProfil, memeProfil, plansDeCoupe, pieceRealisable, clePiece, optimiserDebit, debitBarresCourtes, lireTableau };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.CalculsDebit = api;
 })(typeof window !== 'undefined' ? window : globalThis);
