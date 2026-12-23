@@ -36,7 +36,9 @@ async function debitInit() {
   _debEl('commerce').value = b.commerce ?? '6000, 12000';
   _debEl('stock').checked  = b.stock ?? true;
 
-  _debEl('profils').innerHTML = _debSections().map(s => `<option value="${_debEsc(s.desig)}">`).join('');
+  // La bibliothèque peut encore être en cours de chargement si on ouvre l'outil très vite
+  for (let i = 0; !Biblio.data && i < 100; i++) await new Promise(r => setTimeout(r, 100));
+  Debit.lignes.forEach(_debRattacher);
   _debRendreLignes();
   _debAttacher();
 
@@ -49,7 +51,15 @@ async function debitInit() {
 }
 
 const _debSections  = () => (Biblio.data?.standard || []).flatMap(f => f.sections);
-const _debLigneVide = (modele = {}) => ({ profil: modele.profil || '', nuance: modele.nuance ?? 'S235', longueur: '', quantite: 1, repere: '' });
+const _debSection   = profil => _debSections().find(s => CalculsDebit.cleProfil(s.desig) === CalculsDebit.cleProfil(profil));
+
+/** Retrouve la famille d'un profil saisi ou collé, et reprend son écriture de la bibliothèque. */
+function _debRattacher(l) {
+  const s = l.profil && _debSection(l.profil);
+  if (s) { l.serie = s.serie; l.profil = s.desig; }
+}
+
+const _debLigneVide = (modele = {}) => ({ serie: modele.serie || '', profil: modele.profil || '', nuance: modele.nuance ?? 'S235', longueur: '', quantite: 1, repere: '' });
 
 function _debSauver() {
   try {
@@ -68,10 +78,17 @@ function _debPerime() {
 }
 
 function _debRendreLignes() {
+  const series = [...new Set(_debSections().map(s => s.serie))];
   _debEl('lignes').innerHTML = Debit.lignes.map((l, i) => {
     const champ = (nom, libelle, attrs) => `<div><label for="deb-${nom}-${i}">${libelle}</label><input id="deb-${nom}-${i}" data-champ="${nom}" value="${_debEsc(l[nom])}" ${attrs}></div>`;
     return `<div class="deb-ligne" data-i="${i}">
-      ${champ('profil', 'Profil', 'list="deb-profils" placeholder="IPE 160" autocomplete="off"')}
+      <div><label for="deb-serie-${i}">Famille</label><select id="deb-serie-${i}" data-champ="serie"><option value="">Choisir</option>${
+        series.map(x => `<option${x === l.serie ? ' selected' : ''}>${_debEsc(x)}</option>`).join('')}${
+        l.profil && !l.serie ? '<option value="" selected>Hors bibliothèque</option>' : ''}</select></div>
+      <div><label for="deb-profil-${i}">Profil</label><select id="deb-profil-${i}" data-champ="profil"${l.serie || l.profil ? '' : ' disabled'}>${
+        l.serie ? `<option value="">Choisir</option>${_debSections().filter(s => s.serie === l.serie).map(s =>
+          `<option${s.desig === l.profil ? ' selected' : ''}>${_debEsc(s.desig)}</option>`).join('')}`
+          : `<option>${_debEsc(l.profil)}</option>`}</select></div>
       <div><label for="deb-nuance-${i}">Nuance</label><select id="deb-nuance-${i}" data-champ="nuance"><option value="">Toutes</option>${
         [...new Set([...DEBIT_NUANCES, l.nuance])].filter(Boolean).map(n => `<option${n === l.nuance ? ' selected' : ''}>${_debEsc(n)}</option>`).join('')}</select></div>
       ${champ('longueur', 'Longueur (mm)', 'type="number" min="1" step="1" inputmode="numeric"')}
@@ -87,8 +104,14 @@ function _debAttacher() {
   zone.addEventListener('input', e => {
     const champ = e.target.dataset.champ;
     if (!champ) return;
-    Debit.lignes[e.target.closest('.deb-ligne').dataset.i][champ] = e.target.value;
+    const i = e.target.closest('.deb-ligne').dataset.i;
+    Debit.lignes[i][champ] = e.target.value;
     e.target.classList.remove('invalide');
+    if (champ === 'serie') {
+      Debit.lignes[i].profil = '';
+      _debRendreLignes();
+      _debEl(`profil-${i}`).focus();
+    }
     _debPerime();
   });
   zone.addEventListener('click', e => {
@@ -127,12 +150,13 @@ function _debAjouterLigne() {
   Debit.lignes.push(_debLigneVide(Debit.lignes.at(-1)));
   _debRendreLignes();
   _debPerime();
-  _debEl(`${Debit.lignes.at(-1).profil ? 'longueur' : 'profil'}-${Debit.lignes.length - 1}`).focus();
+  _debEl(`${Debit.lignes.at(-1).profil ? 'longueur' : 'serie'}-${Debit.lignes.length - 1}`).focus();
 }
 
 function _debColler() {
   const { lignes, erreurs } = CalculsDebit.lireTableau(_debEl('coller-texte').value);
   if (lignes.length) {
+    lignes.forEach(_debRattacher);
     Debit.lignes = [...Debit.lignes.filter(l => l.profil || l.longueur), ...lignes];
     _debRendreLignes();
     _debPerime();
@@ -149,7 +173,7 @@ function _debLireGroupes() {
   Debit.lignes.forEach((l, i) => {
     if (!l.profil.trim() && !l.longueur) return;
     const longueur = Math.round(Number(l.longueur)), quantite = Math.round(Number(l.quantite));
-    if (!l.profil.trim()) fautes.push(`profil-${i}`);
+    if (!l.profil.trim()) fautes.push(l.serie ? `profil-${i}` : `serie-${i}`);
     if (!(longueur > 0)) fautes.push(`longueur-${i}`);
     if (!(quantite > 0)) fautes.push(`quantite-${i}`);
     const cle = `${CalculsDebit.cleProfil(l.profil)}|${l.nuance}`;
@@ -192,7 +216,7 @@ async function _debCalculer(relireStock) {
         stock: g.barres.filter(b => b.choisie).map(b => ({ id: b.id, longueur: Math.round(b.longueur_m * 1000) })),
       });
       g.plan.barres.forEach(b => b.id && prises.add(b.id));
-      g.ml = _debSections().find(s => CalculsDebit.cleProfil(s.desig) === CalculsDebit.cleProfil(g.profil))?.pml
+      g.ml = _debSection(g.profil)?.pml
         || g.barres[0]?.poids_ml || 0;
       _debAttribuerReperes(g);
     });
