@@ -15,7 +15,7 @@ const Debit = {
   liste: [],          // débits enregistrés
   racks: [],
   stock: null,        // barres valides, tous profils ; null tant que non lu
-  resultat: null,     // { choix: [{ s, max, court }] } en simulation, { fige: { sections } } une fois réservé
+  resultat: null,     // { choix: [{ s, max, court, ids }] } (sections déjà optimisées) en simulation, { fige: { sections } } une fois réservé
   vue: 'stock', tri: 'section',
   coches: {},         // barres déjà prises, pour la liste de sortie
   validation: false,  // formulaire « valider la coupe » ouvert
@@ -46,7 +46,7 @@ const _debSection    = profil => _debBiblio().find(s => CalculsDebit.cleProfil(s
 const _debLigneVide  = () => ({ longueur: '', quantite: 1, repere: '', angleG: '', angleD: '', forme: 'trapeze' });
 const _debSectionVide = (x = {}) => ({ serie: '', profil: '', nuance: 'S235', lignes: [_debLigneVide()], choix: {}, plan: 0, angles: false, mode: 'max', ...x });
 const _debDegres     = v => `${String(v).replace('.', ',')}°`;
-const _debTitre      = s => [s.profil, s.nuance].filter(Boolean).join(' · ');
+const _debTitre      = s => [s.profil || 'Section à choisir', s.nuance].filter(Boolean).join(' · ');
 const _debRemplie    = s => !!s.profil || s.lignes.some(l => l.longueur);
 
 /** Plans de coupe d'une section, et celui qui est retenu. */
@@ -197,21 +197,21 @@ async function _debOperation(nom, params, btn) {
   }
 }
 
-/** Toute modification de la saisie annule le calcul affiché. */
-function _debPerime() {
+/** Une modification annule le calcul des sections concernées, ou de toutes (réglages, chantier). */
+function _debPerime(sections = Debit.sections) {
   Debit.modifie = true;
-  Debit.resultat = null;
+  const choix = (Debit.resultat?.choix || []).filter(c => Debit.sections.includes(c.s) && !sections.includes(c.s));
+  Debit.resultat = choix.length ? { choix } : null;
   _debMessage('');
   _debRendreResultat();
   _debRendreEtat();
   _debSauver();
 }
 
-/** Message d'erreur : près du bouton de calcul en simulation, sinon près des actions. */
-function _debMessage(texte) {
-  const bas = Debit.resultat && _debEl('message-actions');
-  _debEl('message').textContent = bas ? '' : texte;
-  if (_debEl('message-actions')) _debEl('message-actions').textContent = bas ? texte : '';
+/** Message d'erreur, là où l'utilisateur agit : 'message-section', 'message' (réglages) ou 'message-actions' (bas de page). */
+function _debMessage(texte, zone = Debit.resultat ? 'message-actions' : 'message') {
+  ['message-section', 'message', 'message-actions'].forEach(id => { const el = _debEl(id); if (el) el.textContent = id === zone ? texte : ''; });
+  if (texte) _debEl(zone)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 /* ── En-tête ─────────────────────────────────────────────────────── */
@@ -365,7 +365,7 @@ function _debTotal() {
 function _debAjouterLigne() {
   _debS().lignes.push(_debLigneVide());
   _debRendreLignes();
-  _debPerime();
+  _debPerime([_debS()]);
   _debEl(`longueur-${_debS().lignes.length - 1}`).focus();
 }
 
@@ -395,27 +395,27 @@ function _debColler() {
   if (ajoutees) {
     Debit.actif = Math.max(0, Debit.sections.indexOf([...remplies][0]));
     _debRendreSection();
-    _debPerime();
+    _debPerime([...remplies]);
   }
   _debEl('coller-texte').value = '';
   _debEl('coller').hidden = true;
   _debMessage([
     inconnus.size ? `Profil inconnu : ${[...inconnus].join(', ')}. ${depart.profil ? `Longueurs ajoutées à ${depart.profil}` : 'Lignes ignorées'}` : '',
     erreurs.length ? `Non reconnu : ${erreurs.join(' ; ')}` : '',
-    !lignes.length && !erreurs.length ? 'Aucune longueur reconnue.' : ''].filter(Boolean).join('. '));
+    !lignes.length && !erreurs.length ? 'Aucune longueur reconnue.' : ''].filter(Boolean).join('. '), 'message-section');
 }
 
 function _debAttacher() {
-  const changer = (id, f) => _debEl(id).addEventListener('change', e => { f(_debS(), e.target); _debPerime(); });
+  const changer = (id, f, partout) => _debEl(id).addEventListener('change', e => { f(_debS(), e.target); _debPerime(partout ? undefined : [_debS()]); });
   changer('serie',  (s, c) => { Object.assign(s, { serie: c.value, profil: '', choix: {}, plan: 0 }); _debRendreSection(); });
   changer('profil', (s, c) => { Object.assign(s, { profil: c.value, choix: {}, plan: 0 }); _debRendreSection(); });
   changer('nuance', (s, c) => { Object.assign(s, { nuance: c.value, choix: {} }); _debRendreSection(); });
   changer('angles', (s, c) => { s.angles = c.checked; _debRendrePlans(); _debRendreLignes(); });
   changer('plan',   (s, c) => { s.plan = Number(c.value); });
-  changer('chantier', () => _debRendreDispo());
-  ['lame', 'chute', 'commerce', 'purge', 'purge-stock'].forEach(id => changer(id, () => {}));
+  changer('chantier', () => _debRendreDispo(), true);
+  ['lame', 'chute', 'commerce', 'purge', 'purge-stock'].forEach(id => changer(id, () => {}, true));
   document.querySelectorAll('[name="deb-source"]').forEach(r => r.addEventListener('change', () => { _debRendreDispo(); _debPerime(); }));
-  _debEl('dispo').addEventListener('change', e => { _debS().choix[e.target.dataset.barre] = e.target.checked; _debPerime(); });
+  _debEl('dispo').addEventListener('change', e => { _debS().choix[e.target.dataset.barre] = e.target.checked; _debPerime([_debS()]); });
   _debEl('dispo').addEventListener('click', e => { if (e.target.closest('[data-deb-relire]')) _debLireStock(); });
 
   _debEl('nom').addEventListener('input', e => { Debit.nom = e.target.value; Debit.modifie = true; _debRendreEtat(); _debSauver(); });
@@ -444,7 +444,7 @@ function _debAttacher() {
     if (!b) return;
     if (b.dataset.section === 'plus') {
       Debit.actif = Debit.sections.push(_debSectionVide({ nuance: _debS().nuance })) - 1;
-      _debPerime();
+      _debPerime([]);
     } else Debit.actif = Number(b.dataset.section);
     _debRendreSection();
   });
@@ -453,7 +453,7 @@ function _debAttacher() {
     Debit.sections.splice(Debit.actif, 1);
     Debit.actif = Math.min(Debit.actif, Debit.sections.length - 1);
     _debRendreSection();
-    _debPerime();
+    _debPerime([]);
   });
 
   const zone = _debEl('lignes');
@@ -462,7 +462,7 @@ function _debAttacher() {
     e.target.classList.remove('invalide');
     _debTotal();
     _debRendreOnglets();
-    _debPerime();
+    _debPerime([_debS()]);
   });
   zone.addEventListener('click', e => {
     if (!e.target.closest('.deb-suppr')) return;
@@ -471,7 +471,7 @@ function _debAttacher() {
     if (!s.lignes.length) s.lignes.push(_debLigneVide());
     _debRendreLignes();
     _debRendreOnglets();
-    _debPerime();
+    _debPerime([_debS()]);
   });
   // Entrée : longueur → quantité → longueur suivante
   zone.addEventListener('keydown', e => {
@@ -488,21 +488,23 @@ function _debAttacher() {
     _debS().lignes = [_debLigneVide()];
     _debRendreLignes();
     _debRendreOnglets();
-    _debPerime();
+    _debPerime([_debS()]);
   });
   _debEl('coller-ouvrir').addEventListener('click', () => {
     _debEl('coller').hidden = !_debEl('coller').hidden;
     if (!_debEl('coller').hidden) _debEl('coller-texte').focus();
   });
   _debEl('coller-ok').addEventListener('click', _debColler);
-  _debEl('calculer').addEventListener('click', _debCalculer);
+  _debEl('calculer').addEventListener('click', e => _debCalculer(Debit.sections.filter(_debRemplie), e.target));
+  _debEl('calculer-section').addEventListener('click', e => _debCalculer([_debS()], e.target));
 
   const res = _debEl('resultat');
   res.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
-    if (d.mode) { (d.i ? [Debit.resultat.choix[d.i]] : Debit.resultat.choix).forEach(c => { c.s.mode = d.mode; }); Debit.coches = {}; Debit.modifie = true; _debSauver(); _debRendreEtat(); }
+    if (d.mode) { (d.i ? [Debit.sections[d.i]] : Debit.resultat.choix.map(c => c.s)).forEach(x => { x.mode = d.mode; }); Debit.coches = {}; Debit.modifie = true; _debSauver(); _debRendreEtat(); }
+    else if (d.optimiser) return _debCalculer([Debit.sections[d.optimiser]], b);
     else if (d.vue) Debit.vue = d.vue;
     else if (d.tri) Debit.tri = d.tri;
     else if (d.action === 'imprimer')  return _debImprimer();
@@ -562,9 +564,9 @@ function _debVerifier(s) {
   return { pieces, erreur, fautes };
 }
 
-async function _debCalculer() {
+/** Optimise les sections données et garde le résultat des autres. */
+async function _debCalculer(aCalculer, btn) {
   _debMessage('');
-  const aCalculer = Debit.sections.filter(_debRemplie);
   if (!aCalculer.length) aCalculer.push(_debS());
   const demandes = [];
   for (const s of aCalculer) {
@@ -573,28 +575,29 @@ async function _debCalculer() {
       Debit.actif = Debit.sections.indexOf(s);
       _debRendreSection();
       v.fautes.forEach(id => _debEl(id).classList.add('invalide'));
-      _debMessage(v.erreur);
+      _debMessage(v.erreur, 'message-section');
       return;
     }
     demandes.push({ s, pieces: v.pieces });
   }
   const surStock     = _debSource() === 'stock';
   const commerciales = (_debEl('commerce').value.match(/\d[\d\s]*/g) || []).map(x => parseInt(x.replace(/\s/g, ''), 10)).filter(x => x > 0);
-  if (!surStock && !commerciales.length) { _debMessage('Indiquez au moins une longueur de barre à commander.'); return; }
+  if (!surStock && !commerciales.length) { _debMessage('Indiquez au moins une longueur de barre à commander.', 'message'); return; }
 
-  const btn = _debEl('calculer');
+  const texte = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Calcul en cours…';
   try {
     if (surStock) {
       await Promise.all([_debLireStock(), _debLireListe()]);
-      if (!Debit.stock) { _debMessage('Le stock n\'a pas pu être lu. Réessayez, ou choisissez « Commander directement ».'); return; }
+      if (!Debit.stock) { _debMessage('Le stock n\'a pas pu être lu. Réessayez, ou choisissez « Commander directement ».', 'message'); return; }
     }
     const purge = Math.max(0, Number(_debEl('purge').value) || 0);
-    const choix = [], prises = new Set();
+    const gardes = (Debit.resultat?.choix || []).filter(c => !aCalculer.includes(c.s));
+    const choix = [...gardes], prises = new Set(gardes.flatMap(c => c.ids));
     for (const { s, pieces } of demandes) {
       await new Promise(r => setTimeout(r, 20)); // laisse l'écran se redessiner
-      // Une barre de nuance inconnue cochée dans deux sections ne sert qu'à la première
+      // Une barre de nuance inconnue cochée dans deux sections ne sert qu'à la première calculée
       const barres = surStock ? _debBarres(s).filter(b => b.choisie && !prises.has(b.id)) : [];
       barres.forEach(b => prises.add(b.id));
       const p = {
@@ -619,15 +622,16 @@ async function _debCalculer() {
       const habiller = plan => _debHabiller({ ...fiche, ...plan }, pieces, barres);
       const max = habiller(CalculsDebit.optimiserDebit(p));
       if (barres.length) await new Promise(r => setTimeout(r, 0));
-      choix.push({ s, max, court: barres.length ? habiller(CalculsDebit.debitBarresCourtes(p)) : max });
+      choix.push({ s, max, court: barres.length ? habiller(CalculsDebit.debitBarresCourtes(p)) : max, ids: barres.map(b => b.id) });
     }
-    Debit.resultat = { choix };
+    Debit.resultat = { choix: choix.sort((a, b) => Debit.sections.indexOf(a.s) - Debit.sections.indexOf(b.s)) };
     Object.assign(Debit, { coches: {}, vue: surStock ? Debit.vue : 'achat' });
     _debRendreResultat();
-    _debEl('resultat').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const bloc = demandes.length === 1 && document.getElementById(`deb-choix-${Debit.sections.indexOf(demandes[0].s)}`);
+    (bloc || _debEl('resultat')).scrollIntoView({ behavior: 'smooth', block: 'start' });
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Optimiser le débit';
+    btn.textContent = texte;
   }
 }
 
@@ -654,6 +658,8 @@ function _debHabiller(g, pieces, barres) {
 /* ── 3. Les listes ───────────────────────────────────────────────── */
 
 const _debResultat = () => Debit.resultat && (Debit.resultat.fige || { sections: Debit.resultat.choix.map(c => c[c.s.mode]) });
+/** Sections saisies mais pas encore optimisées. */
+const _debEnAttente = () => Debit.resultat?.choix ? Debit.sections.filter(s => _debRemplie(s) && !Debit.resultat.choix.some(c => c.s === s)) : [];
 const _debChutesNeuves = r => r.sections.flatMap(g => g.barres.filter(b => !b.id && b.garde).map(b => ({ profil: _debTitre(g), longueur: Math.floor(b.reste) })));
 
 function _debBilan(r) {
@@ -676,10 +682,10 @@ function _debBilan(r) {
 function _debRendreResultat() {
   const z = _debEl('resultat'), r = _debResultat();
   if (!r) { z.innerHTML = ''; return; }
-  const b = _debBilan(r), choix = Debit.resultat.choix && _debSource() === 'stock';
+  const b = _debBilan(r), choix = Debit.resultat.choix && (_debSource() === 'stock' || _debEnAttente().length);
   const vues = { stock: ['À prendre en stock', _debN(b.stock, 'barre')], achat: ['À commander', _debN(b.nbNeuves, 'barre')], plan: ['Plan de coupe', 'barre par barre'] };
   z.innerHTML = `
-    ${choix ? `<div class="calc-bloc"><h3>3. Le choix</h3>
+    ${choix ? `<div class="calc-bloc"><h3>3. La comparaison</h3>
 ${_debHtmlChoix(b)}</div>` : ''}
     <div class="calc-bloc"><h3>${choix ? '4. ' : Debit.etat === 'simulation' ? '3. ' : ''}Les listes</h3>
       <div class="deb-onglets" role="tablist">${Object.entries(vues).map(([k, [t, n]]) =>
@@ -688,7 +694,7 @@ ${_debHtmlChoix(b)}</div>` : ''}
       ${{ stock: _debHtmlStock, achat: _debHtmlAchat, plan: _debHtmlPlan }[Debit.vue](r)}
       <button type="button" class="btn btn-gris deb-imprimer" data-action="imprimer">Imprimer les listes et le plan</button>
     </div>
-    <div class="calc-bloc">${_debHtmlActions(r, b)}<p id="deb-message-actions" role="alert"></p></div>`;
+    <div class="calc-bloc">${_debHtmlActions(r, b)}<p id="deb-message-actions" class="deb-erreur" role="alert"></p></div>`;
 }
 
 const _debPerte = b => `${_debMm(b.perte)} mm (${b.entame ? (b.perte / b.entame * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : 0} %)`;
@@ -699,9 +705,14 @@ function _debHtmlChoix(total) {
   return `<p class="calc-aide">Touchez la solution que vous gardez pour chaque section : les listes suivent.</p>
     ${aComparer.length > 1 ? `<div class="deb-tri"><span>Pour toutes</span>${Object.entries(DEBIT_MODES).map(([m, [t]]) =>
       `<button type="button" class="btn" data-mode="${m}" aria-pressed="${aComparer.every(c => c.s.mode === m)}">${t}</button>`).join('')}</div>` : ''}
-    ${choix.map((c, i) => _debHtmlSection(c.max, _debN(c.max.nb, 'pièce'), c.max === c.court
-      ? '<p class="deb-vide">Aucune barre du stock à utiliser : une seule solution, tout commander.</p>'
-      : `<div class="deb-choix" role="radiogroup" aria-label="Optimisation ${_debEsc(_debTitre(c.max))}">${Object.keys(DEBIT_MODES).map(m => _debHtmlMode(c, i, m)).join('')}</div>`)).join('')}
+    ${Debit.sections.map((s, i) => {
+      if (!_debRemplie(s)) return '';
+      const c = choix.find(x => x.s === s);
+      if (!c) return `<div id="deb-choix-${i}">${_debHtmlSection(s, 'pas encore optimisé', `<button type="button" class="btn btn-rouge" data-optimiser="${i}">Optimiser cette section</button>`)}</div>`;
+      return `<div id="deb-choix-${i}">${_debHtmlSection(c.max, _debN(c.max.nb, 'pièce'), c.max === c.court
+        ? '<p class="deb-vide">Aucune barre du stock à utiliser : une seule solution, tout commander.</p>'
+        : `<div class="deb-choix" role="radiogroup" aria-label="Optimisation ${_debEsc(_debTitre(c.max))}">${Object.keys(DEBIT_MODES).map(m => _debHtmlMode(c, i, m)).join('')}</div>`)}</div>`;
+    }).join('')}
     ${choix.length > 1 ? `<p class="deb-total-choix"><strong>Total du débit</strong> · ${_debN(total.stock, 'barre')} du stock · ${total.nbNeuves ? `${_debN(total.nbNeuves, 'barre')} à commander${total.kg ? ` (${_debKg(total.kg)})` : ''}` : 'rien à commander'} · perte ${_debPerte(total)}</p>` : ''}`;
 }
 
@@ -714,7 +725,7 @@ function _debHtmlMode(c, i, m) {
     <dt>Chutes à garder</dt><dd>${_debMm(b.chutes)} mm</dd></dl></button>`;
 }
 
-const _debHtmlManque = r => r.sections.filter(g => g.nonPlacees.length).map(g => `<div class="deb-manque">Impossible à couper en ${_debEsc(g.profil)} : ${
+const _debHtmlManque = r => (_debEnAttente().length ? `<div class="deb-manque">Pas encore optimisé, absent des listes : ${_debEnAttente().map(s => _debEsc(_debTitre(s))).join(', ')}.</div>` : '') + r.sections.filter(g => g.nonPlacees.length).map(g => `<div class="deb-manque">Impossible à couper en ${_debEsc(g.profil)} : ${
   g.nonPlacees.map(x => `${x.quantite} × ${_debMm(x.longueur)} mm${_debTexteAngles(x)}`).join(', ')}. Aucune barre assez longue, purges comprises.</div>`).join('');
 
 /** Bloc d'une section : bandeau à son nom, puis son contenu. */
@@ -826,6 +837,7 @@ function _debHtmlActions(r, b) {
   }
   if (!_debPeutEditer()) return '<p><strong>Simulation.</strong> Le stock n\'est pas touché. Réserver les barres demande un compte gestion ou administration.</p>';
   if (b.manque) return '<p><strong>Simulation.</strong> Des pièces ne peuvent pas être coupées : corrigez avant de réserver.</p>';
+  if (_debEnAttente().length) return '<p><strong>Simulation.</strong> Optimisez toutes les sections avant de réserver.</p>';
   return `<p><strong>Simulation.</strong> Le stock n'est pas touché. ${b.stock ? 'Réserver bloque les barres pour ce chantier : les autres débits ne les proposeront plus.' : 'Aucune barre du stock à bloquer : réserver fige seulement le plan.'}</p>
     <div class="deb-actions">${bouton('reserver', b.stock ? `Réserver ${_debN(b.stock, 'barre')}` : 'Figer le plan', 'btn-rouge')}</div>`;
 }
