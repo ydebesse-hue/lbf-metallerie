@@ -902,7 +902,7 @@ header {
   color: var(--rouge);
   margin-bottom: 6px;
 }
-.deb-ligne { display:grid; grid-template-columns:minmax(90px,1fr) minmax(120px,1.4fr) minmax(80px,.8fr) minmax(90px,1fr) 80px minmax(80px,1fr) 40px; gap:8px; align-items:end; padding:6px 0; }
+.deb-ligne { display:grid; grid-template-columns:minmax(110px,1fr) minmax(70px,.6fr) minmax(90px,1fr) 40px; gap:8px; align-items:end; padding:6px 0; }
 .deb-ligne label, #deb-coller label { display:block; font-size:12px; color:#666; margin-bottom:3px; }
 .deb-ligne input, .deb-ligne select, #deb-coller textarea { width:100%; min-height:38px; padding:6px 8px; border:1px solid #bbb; border-radius:3px; background:#fff; font:14px Tahoma,sans-serif; box-sizing:border-box; }
 .deb-ligne .invalide { border-color:#d2232a; }
@@ -911,8 +911,16 @@ header {
 #deb-coller { margin-top:12px; }
 #deb-coller[hidden] { display:none; }
 #deb-coller button { margin-top:8px; }
-.deb-case { display:flex; align-items:center; gap:8px; margin:4px 0 14px; font-size:14px; }
-.deb-case input { width:18px; height:18px; }
+.deb-source { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:10px; margin:6px 0 16px; }
+.deb-source label { display:flex; align-items:center; gap:12px; padding:12px 14px; border:2px solid #ccc; border-radius:6px; cursor:pointer; }
+.deb-source label:has(:checked) { border-color:#d2232a; background:#fdf3f3; }
+.deb-source input, .deb-choix input { width:20px; height:20px; flex:none; accent-color:#d2232a; }
+.deb-source strong, .deb-source small, .deb-choix strong, .deb-choix small { display:block; }
+.deb-source strong, .deb-choix strong { font-size:15px; }
+.deb-source small, .deb-choix small { font-size:12px; color:#666; }
+.deb-dispo-titre, .deb-vide { margin:14px 0 8px; font-size:14px; }
+#deb-total { align-self:center; margin-left:auto; font-size:14px; }
+#deb-resultat { scroll-margin-top:130px; }
 #deb-message { margin-top:10px; color:#d2232a; font-weight:bold; font-size:14px; }
 #deb-message:empty { display:none; }
 .deb-kpi { display:flex; flex-wrap:wrap; gap:8px 28px; margin:8px 0 16px; font-size:14px; }
@@ -925,14 +933,13 @@ header {
 .deb-trait span.chute { background:#cfd3d8; color:#222; border:none; }
 .deb-trait span.perte { background:repeating-linear-gradient(45deg,#eee,#eee 4px,#bbb 4px,#bbb 6px); color:#222; border:none; }
 .deb-detail { margin-top:4px; font-size:13px; color:#444; }
-.deb-choix { display:flex; flex-wrap:wrap; gap:6px 16px; margin:0 0 14px; font-size:13px; }
-.deb-choix label { display:flex; align-items:center; gap:6px; min-height:28px; }
+.deb-choix { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin-bottom:10px; }
+.deb-choix label { display:flex; align-items:center; gap:10px; min-height:48px; padding:6px 10px; border:1px solid #ccc; border-radius:6px; background:#fff; cursor:pointer; }
+.deb-choix.inactif { opacity:.5; }
 .deb-manque { padding:10px 12px; margin-bottom:14px; background:#fdecea; color:#a5171d; font-weight:bold; font-size:14px; }
 @media (max-width:700px) {
-  .deb-ligne { grid-template-columns:repeat(6,minmax(0,1fr)); padding:12px 0; border-bottom:1px solid #ddd; }
-  .deb-ligne > :nth-child(1) { grid-column:span 2; } .deb-ligne > :nth-child(2) { grid-column:span 4; }
-  .deb-ligne > :nth-child(3), .deb-ligne > :nth-child(4) { grid-column:span 3; }
-  .deb-ligne > :nth-child(5) { grid-column:span 2; } .deb-ligne > :nth-child(6) { grid-column:span 3; }
+  .deb-ligne { grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1fr) 36px; gap:6px; }
+  .deb-choix { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .deb-ligne input, .deb-ligne select { font-size:16px; }
   #panel-debit { padding:12px 12px 40px; }
   #panel-debit .calc-conv-grille { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; }
@@ -1136,30 +1143,42 @@ header {
 ══════════════════════ -->
 <div id="panel-debit" class="calc-wrap" style="display:none">
   <div class="calc-bloc">
-    <h3>Pièces à couper</h3>
-    <p class="calc-aide">Longueurs hors tout en mm, coupes droites.</p>
+    <h3>1. La barre</h3>
+    <div class="calc-conv-grille">
+      <div class="fr"><label for="deb-serie">Famille</label><select id="deb-serie"><option value="">Chargement…</option></select></div>
+      <div class="fr"><label for="deb-profil">Profil</label><select id="deb-profil" disabled></select></div>
+      <div class="fr"><label for="deb-nuance">Nuance</label><select id="deb-nuance"></select></div>
+      <div class="fr"><label for="deb-chantier">Chantier (facultatif)</label><select id="deb-chantier"><option value="">—</option></select></div>
+    </div>
+    <div id="deb-dispo" aria-live="polite"></div>
+  </div>
+  <div class="calc-bloc">
+    <h3>2. Les longueurs à couper</h3>
     <div id="deb-lignes"></div>
     <div class="deb-actions">
-      <button type="button" class="btn btn-gris" id="deb-ajouter">+ Pièce</button>
+      <button type="button" class="btn btn-gris" id="deb-ajouter">+ Longueur</button>
       <button type="button" class="btn btn-gris" id="deb-coller-ouvrir">Coller depuis Excel</button>
       <button type="button" class="btn btn-gris" id="deb-vider">Tout effacer</button>
+      <strong id="deb-total"></strong>
     </div>
     <div id="deb-coller" hidden>
-      <label for="deb-coller-texte">Colonnes : profil, nuance (facultatif), longueur en mm, quantité, repère (facultatif)</label>
-      <textarea id="deb-coller-texte" rows="5" placeholder="IPE 160&#9;S235&#9;2350&#9;4&#9;P1"></textarea>
-      <button type="button" class="btn btn-rouge" id="deb-coller-ok">Ajouter ces lignes</button>
+      <label for="deb-coller-texte">Colonnes : longueur en mm, quantité, repère (facultatif)</label>
+      <textarea id="deb-coller-texte" rows="5" placeholder="2350&#9;4&#9;P1"></textarea>
+      <button type="button" class="btn btn-rouge" id="deb-coller-ok">Ajouter ces longueurs</button>
     </div>
   </div>
   <div class="calc-bloc">
-    <h3>Réglages</h3>
+    <h3>3. L'optimisation</h3>
+    <div class="deb-source" role="radiogroup" aria-label="Source des barres">
+      <label><input type="radio" name="deb-source" value="stock"><span><strong>Stock, puis commande</strong><small>Les barres disponibles d'abord, le reste à commander</small></span></label>
+      <label><input type="radio" name="deb-source" value="commande"><span><strong>Commander directement</strong><small>Des barres neuves uniquement, sans toucher au stock</small></span></label>
+    </div>
     <div class="calc-conv-grille">
+      <div class="fr"><label for="deb-commerce">Barres à commander (mm)</label><input type="text" id="deb-commerce" placeholder="6000, 12000"></div>
       <div class="fr"><label for="deb-lame">Épaisseur de lame (mm)</label><input type="number" id="deb-lame" min="0" max="20" step="1"></div>
       <div class="fr"><label for="deb-chute">Garder les chutes dès (mm)</label><input type="number" id="deb-chute" min="0" step="50"></div>
-      <div class="fr"><label for="deb-commerce">Barres à commander (mm)</label><input type="text" id="deb-commerce" placeholder="6000, 12000"></div>
-      <div class="fr"><label for="deb-chantier">Chantier</label><select id="deb-chantier"><option value="">—</option></select></div>
     </div>
-    <label class="deb-case"><input type="checkbox" id="deb-stock"> Utiliser d'abord les barres et chutes du stock</label>
-    <button type="button" class="btn btn-rouge" id="deb-calculer">Calculer le débit</button>
+    <button type="button" class="btn btn-rouge" id="deb-calculer">Optimiser le débit</button>
     <p id="deb-message" role="alert"></p>
   </div>
   <div id="deb-resultat" aria-live="polite"></div>
@@ -1463,8 +1482,8 @@ header {
 <script src="../js/profils-utils.js?v=20260413"></script>
 <script src="../js/bibliotheque.js?v=20260703"></script>
 <script src="../js/calcul-toles.js?v=20260723b"></script>
-<script src="../js/calculs-debit.js?v=20261222"></script>
-<script src="../js/debit.js?v=20261223"></script>
+<script src="../js/calculs-debit.js?v=20261223b"></script>
+<script src="../js/debit.js?v=20261223b"></script>
 <script src="../js/comparateur-profils.js?v=20260705b"></script>
 <script>
 /* ══════════════════════════════════════════════

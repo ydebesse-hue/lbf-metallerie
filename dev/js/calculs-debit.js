@@ -181,7 +181,8 @@
   }
 
   /**
-   * Lit un tableau collé : profil, nuance (facultative), longueur mm, quantité, repère (facultatif).
+   * Lit un tableau collé : longueur en mm, quantité (1 par défaut), repère (facultatif).
+   * Des colonnes de texte avant la longueur sont admises : `texte` contient la première.
    * Colonnes séparées par tabulation ou point-virgule.
    * @returns {{lignes: Array, erreurs: string[]}}
    */
@@ -190,12 +191,11 @@
     texte.split(/\r?\n/).forEach((brut, i) => {
       if (!brut.trim()) return;
       const c = brut.split(/[\t;]/).map(x => x.trim());
-      const nuance = c.findIndex((x, k) => k > 0 && /^S\d{3}/i.test(x));
-      const n = nuance > 0 ? c.splice(nuance, 1)[0].toUpperCase() : '';
-      const longueur = Math.round(parseFloat((c[1] || '').replace(/\s/g, '').replace(',', '.')));
-      const quantite = parseInt((c[2] || '').replace(/\s/g, ''), 10);
-      if (c[0] && longueur > 0 && quantite > 0) lignes.push({ profil: c[0], nuance: n, longueur, quantite, repere: c[3] || '' });
-      else if (i > 0 || /\d/.test(c[1] || '')) erreurs.push(`Ligne ${i + 1} : « ${brut.trim().slice(0, 60)} »`);
+      const k = c.findIndex(x => /^\d[\d\s\u00a0\u202f]*([.,]\d+)?$/.test(x));
+      const nombre = x => Math.round(parseFloat((x || '').replace(/\s/g, '').replace(',', '.')));
+      const longueur = nombre(c[k]), quantite = c[k + 1] ? nombre(c[k + 1]) : 1;
+      if (k >= 0 && longueur > 0 && quantite > 0) lignes.push({ longueur, quantite, repere: c[k + 2] || '', texte: k > 0 ? c[0] : '' });
+      else if (i > 0) erreurs.push(`Ligne ${i + 1} : « ${brut.trim().slice(0, 60)} »`);
     });
     return { lignes, erreurs };
   }

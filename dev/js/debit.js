@@ -8,15 +8,15 @@
 
 const Debit = {
   pret: false,
-  lignes: [],         // { profil, nuance, longueur, quantite, repere }
-  chantiers: [],
-  stock: [],
+  serie: '', profil: '', nuance: 'S235',
+  lignes: [],         // { longueur, quantite, repere }
+  stock: null,        // barres valides, tous profils ; null tant que non lu
   choix: {},          // id de barre → true/false quand l'utilisateur a coché ou décoché
-  groupes: null,      // dernier résultat
+  resultat: null,
 };
 
 const DEBIT_NUANCES = ['S235', 'S275', 'S355', 'S420', 'S460', 'S690'];
-const DEBIT_CLE = 'lbf_debit_brouillon';
+const DEBIT_CLE = 'lbf_debit_brouillon_2';
 const DEBIT_COLONNES = 'id,section_type,designation,classe_acier,longueur_m,poids_ml,lieu_stockage,disponibilite,chantier_affectation,statut';
 
 const _debEl  = id => document.getElementById('deb-' + id);
@@ -30,88 +30,169 @@ async function debitInit() {
 
   let b = {};
   try { b = JSON.parse(localStorage.getItem(DEBIT_CLE)) || {}; } catch {}
+  Object.assign(Debit, { serie: b.serie || '', profil: b.profil || '', nuance: b.nuance ?? 'S235' });
   Debit.lignes = b.lignes?.length ? b.lignes : [_debLigneVide()];
   _debEl('lame').value     = b.lame ?? 3;
   _debEl('chute').value    = b.chute ?? 500;
   _debEl('commerce').value = b.commerce ?? '6000, 12000';
-  _debEl('stock').checked  = b.stock ?? true;
+  document.querySelector(`[name="deb-source"][value="${b.source === 'commande' ? 'commande' : 'stock'}"]`).checked = true;
+  _debEl('nuance').innerHTML = `${DEBIT_NUANCES.map(n => `<option>${n}</option>`).join('')}<option value="">Toutes</option>`;
+  _debEl('nuance').value = Debit.nuance;
+  _debRendreLignes();
+  _debAttacher();
+  _debLireStock();
 
   // La bibliothèque peut encore être en cours de chargement si on ouvre l'outil très vite
   for (let i = 0; !Biblio.data && i < 100; i++) await new Promise(r => setTimeout(r, 100));
-  Debit.lignes.forEach(_debRattacher);
-  _debRendreLignes();
-  _debAttacher();
+  _debEl('serie').innerHTML = `<option value="">Choisir</option>${[...new Set(_debSections().map(s => s.serie))].map(x => `<option>${_debEsc(x)}</option>`).join('')}`;
+  _debEl('serie').value = Debit.serie;
+  _debRendreProfils();
 
   try {
-    Debit.chantiers = (await window.SB.lire('chantiers', { order: 'nom' })).filter(c => c.actif);
-    _debEl('chantier').innerHTML += Debit.chantiers.map(c =>
+    const chantiers = (await window.SB.lire('chantiers', { order: 'nom' })).filter(c => c.actif);
+    _debEl('chantier').innerHTML += chantiers.map(c =>
       `<option value="${_debEsc(c.nom)}">${_debEsc([c.numero_affaire, c.ville, c.nom].filter(Boolean).join(' — '))}</option>`).join('');
     _debEl('chantier').value = b.chantier || '';
+    _debRendreDispo();
   } catch (e) { console.warn('[Débit] Chantiers inaccessibles :', e); }
 }
 
 const _debSections  = () => (Biblio.data?.standard || []).flatMap(f => f.sections);
 const _debSection   = profil => _debSections().find(s => CalculsDebit.cleProfil(s.desig) === CalculsDebit.cleProfil(profil));
-
-/** Retrouve la famille d'un profil saisi ou collé, et reprend son écriture de la bibliothèque. */
-function _debRattacher(l) {
-  const s = l.profil && _debSection(l.profil);
-  if (s) { l.serie = s.serie; l.profil = s.desig; }
-}
-
-const _debLigneVide = (modele = {}) => ({ serie: modele.serie || '', profil: modele.profil || '', nuance: modele.nuance ?? 'S235', longueur: '', quantite: 1, repere: '' });
+const _debLigneVide = () => ({ longueur: '', quantite: 1, repere: '' });
+const _debSource    = () => document.querySelector('[name="deb-source"]:checked').value;
 
 function _debSauver() {
   try {
     localStorage.setItem(DEBIT_CLE, JSON.stringify({
-      lignes: Debit.lignes, lame: _debEl('lame').value, chute: _debEl('chute').value,
-      commerce: _debEl('commerce').value, stock: _debEl('stock').checked, chantier: _debEl('chantier').value,
+      serie: Debit.serie, profil: Debit.profil, nuance: Debit.nuance, lignes: Debit.lignes, source: _debSource(),
+      lame: _debEl('lame').value, chute: _debEl('chute').value, commerce: _debEl('commerce').value, chantier: _debEl('chantier').value,
     }));
   } catch {}
 }
 
 function _debPerime() {
-  Debit.groupes = null;
+  Debit.resultat = null;
   _debEl('resultat').innerHTML = '';
   _debEl('message').textContent = '';
   _debSauver();
 }
 
+/* ── 1. La barre ─────────────────────────────────────────────────── */
+
+function _debRendreProfils() {
+  _debEl('profil').innerHTML = `<option value="">Choisir</option>${_debSections().filter(s => s.serie === Debit.serie)
+    .map(s => `<option>${_debEsc(s.desig)}</option>`).join('')}`;
+  _debEl('profil').value    = Debit.profil;
+  _debEl('profil').disabled = !Debit.serie;
+  _debRendreDispo();
+}
+
+async function _debLireStock() {
+  try {
+    Debit.stock = (await window.SB.lire('stock', { colonnes: DEBIT_COLONNES })).filter(b => b.statut === 'valide' && b.longueur_m > 0);
+  } catch (e) {
+    console.error('[Débit] Stock illisible :', e);
+    Debit.stock = null;
+  }
+  _debRendreDispo();
+}
+
+/** Barres du stock utilisables pour le profil, la nuance et le chantier choisis. */
+function _debBarres() {
+  const chantier = _debEl('chantier').value;
+  return (Debit.stock || [])
+    .filter(b => CalculsDebit.memeProfil(b, Debit.profil)
+      && (!Debit.nuance || !b.classe_acier || b.classe_acier === Debit.nuance)
+      && (b.disponibilite === 'disponible' || (chantier && b.chantier_affectation === chantier)))
+    .map(b => {
+      const incertaine = !!Debit.nuance && !b.classe_acier;
+      return { ...b, mm: Math.round(b.longueur_m * 1000), incertaine, choisie: Debit.choix[b.id] ?? !incertaine };
+    })
+    .sort((a, b) => b.mm - a.mm || a.id.localeCompare(b.id));
+}
+
+function _debRendreDispo() {
+  const z = _debEl('dispo');
+  if (!Debit.profil) { z.innerHTML = ''; return; }
+  if (!Debit.stock) {
+    z.innerHTML = '<p class="deb-vide">Stock non lu. <button type="button" class="btn btn-gris" data-deb-relire>Réessayer</button></p>';
+    return;
+  }
+  const barres = _debBarres();
+  const autres = Debit.stock.filter(b => CalculsDebit.memeProfil(b, Debit.profil) && !barres.some(x => x.id === b.id));
+  const note = autres.length ? `<p class="calc-aide">${autres.length} autre(s) barre(s) de ce profil : ${autres.map(b =>
+    `${_debEsc(b.id)} (${_debMm(b.longueur_m * 1000)} mm, ${b.disponibilite !== 'disponible' ? `affectée à ${_debEsc(b.chantier_affectation || '—')}` : _debEsc(b.classe_acier || 'nuance non renseignée')})`).join(', ')}</p>` : '';
+  if (!barres.length) { z.innerHTML = `<p class="deb-vide">Aucune barre disponible en stock.</p>${note}`; return; }
+  const total = barres.reduce((s, b) => s + b.mm, 0);
+  z.innerHTML = `
+    <p class="deb-dispo-titre"><strong>${barres.length} barre${barres.length > 1 ? 's' : ''} disponible${barres.length > 1 ? 's' : ''}</strong> · ${(total / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} m au total</p>
+    <div class="deb-choix${_debSource() === 'commande' ? ' inactif' : ''}">${barres.map(b => `
+      <label><input type="checkbox" data-barre="${_debEsc(b.id)}" ${b.choisie ? 'checked' : ''} ${_debSource() === 'commande' ? 'disabled' : ''}>
+        <span><strong>${_debMm(b.mm)} mm</strong><small>${[b.id, b.lieu_stockage, b.incertaine ? 'nuance non renseignée' : '', b.disponibilite !== 'disponible' ? 'affectée à ce chantier' : ''].filter(Boolean).map(_debEsc).join(' · ')}</small></span></label>`).join('')}</div>
+    ${note}`;
+}
+
+/* ── 2. Les longueurs à couper ───────────────────────────────────── */
+
 function _debRendreLignes() {
-  const series = [...new Set(_debSections().map(s => s.serie))];
   _debEl('lignes').innerHTML = Debit.lignes.map((l, i) => {
     const champ = (nom, libelle, attrs) => `<div><label for="deb-${nom}-${i}">${libelle}</label><input id="deb-${nom}-${i}" data-champ="${nom}" value="${_debEsc(l[nom])}" ${attrs}></div>`;
     return `<div class="deb-ligne" data-i="${i}">
-      <div><label for="deb-serie-${i}">Famille</label><select id="deb-serie-${i}" data-champ="serie"><option value="">Choisir</option>${
-        series.map(x => `<option${x === l.serie ? ' selected' : ''}>${_debEsc(x)}</option>`).join('')}${
-        l.profil && !l.serie ? '<option value="" selected>Hors bibliothèque</option>' : ''}</select></div>
-      <div><label for="deb-profil-${i}">Profil</label><select id="deb-profil-${i}" data-champ="profil"${l.serie || l.profil ? '' : ' disabled'}>${
-        l.serie ? `<option value="">Choisir</option>${_debSections().filter(s => s.serie === l.serie).map(s =>
-          `<option${s.desig === l.profil ? ' selected' : ''}>${_debEsc(s.desig)}</option>`).join('')}`
-          : `<option>${_debEsc(l.profil)}</option>`}</select></div>
-      <div><label for="deb-nuance-${i}">Nuance</label><select id="deb-nuance-${i}" data-champ="nuance"><option value="">Toutes</option>${
-        [...new Set([...DEBIT_NUANCES, l.nuance])].filter(Boolean).map(n => `<option${n === l.nuance ? ' selected' : ''}>${_debEsc(n)}</option>`).join('')}</select></div>
-      ${champ('longueur', 'Longueur (mm)', 'type="number" min="1" step="1" inputmode="numeric"')}
-      ${champ('quantite', 'Quantité', 'type="number" min="1" step="1" inputmode="numeric"')}
-      ${champ('repere', 'Repère', 'maxlength="20"')}
-      <button type="button" class="deb-suppr" title="Retirer cette pièce" aria-label="Retirer cette pièce">✕</button>
+      ${champ('longueur', 'Longueur (mm)', 'type="number" min="1" step="1" inputmode="numeric" enterkeyhint="next"')}
+      ${champ('quantite', 'Quantité', 'type="number" min="1" step="1" inputmode="numeric" enterkeyhint="next"')}
+      ${champ('repere', 'Repère', 'maxlength="20" placeholder="facultatif" enterkeyhint="next"')}
+      <button type="button" class="deb-suppr" title="Retirer cette longueur" aria-label="Retirer cette longueur">✕</button>
     </div>`;
   }).join('');
+  _debTotal();
+}
+
+function _debTotal() {
+  const l = Debit.lignes.filter(x => Number(x.longueur) > 0 && Number(x.quantite) > 0);
+  const nb = l.reduce((s, x) => s + Number(x.quantite), 0), mm = l.reduce((s, x) => s + x.quantite * x.longueur, 0);
+  _debEl('total').textContent = nb ? `${nb} pièce${nb > 1 ? 's' : ''} · ${(mm / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} m à couper` : '';
+}
+
+function _debAjouterLigne() {
+  Debit.lignes.push(_debLigneVide());
+  _debRendreLignes();
+  _debPerime();
+  _debEl(`longueur-${Debit.lignes.length - 1}`).focus();
+}
+
+function _debColler() {
+  const { lignes, erreurs } = CalculsDebit.lireTableau(_debEl('coller-texte').value);
+  const autres = lignes.filter(l => { const s = l.texte && _debSection(l.texte); return s && s.desig !== Debit.profil; });
+  const gardees = lignes.filter(l => !autres.includes(l));
+  if (gardees.length) {
+    Debit.lignes = [...Debit.lignes.filter(l => l.longueur), ...gardees.map(({ longueur, quantite, repere }) => ({ longueur, quantite, repere }))];
+    _debRendreLignes();
+    _debPerime();
+  }
+  _debEl('coller-texte').value = '';
+  _debEl('coller').hidden = true;
+  _debEl('message').textContent = [
+    autres.length ? `${autres.length} ligne(s) d'un autre profil ignorée(s) : ${[...new Set(autres.map(l => l.texte))].join(', ')}` : '',
+    erreurs.length ? `Non reconnu : ${erreurs.join(' ; ')}` : '',
+    !lignes.length && !erreurs.length ? 'Aucune longueur reconnue.' : ''].filter(Boolean).join('. ');
 }
 
 function _debAttacher() {
+  _debEl('serie').addEventListener('change', e => { Debit.serie = e.target.value; Debit.profil = ''; Debit.choix = {}; _debRendreProfils(); _debPerime(); });
+  _debEl('profil').addEventListener('change', e => { Debit.profil = e.target.value; Debit.choix = {}; _debRendreDispo(); _debPerime(); });
+  _debEl('nuance').addEventListener('change', e => { Debit.nuance = e.target.value; Debit.choix = {}; _debRendreDispo(); _debPerime(); });
+  _debEl('chantier').addEventListener('change', () => { _debRendreDispo(); _debPerime(); });
+  document.querySelectorAll('[name="deb-source"]').forEach(r => r.addEventListener('change', () => { _debRendreDispo(); _debPerime(); }));
+  ['lame', 'chute', 'commerce'].forEach(id => _debEl(id).addEventListener('change', _debPerime));
+  _debEl('dispo').addEventListener('change', e => { Debit.choix[e.target.dataset.barre] = e.target.checked; _debPerime(); });
+  _debEl('dispo').addEventListener('click', e => { if (e.target.closest('[data-deb-relire]')) _debLireStock(); });
+
   const zone = _debEl('lignes');
   zone.addEventListener('input', e => {
-    const champ = e.target.dataset.champ;
-    if (!champ) return;
-    const i = e.target.closest('.deb-ligne').dataset.i;
-    Debit.lignes[i][champ] = e.target.value;
+    Debit.lignes[e.target.closest('.deb-ligne').dataset.i][e.target.dataset.champ] = e.target.value;
     e.target.classList.remove('invalide');
-    if (champ === 'serie') {
-      Debit.lignes[i].profil = '';
-      _debRendreLignes();
-      _debEl(`profil-${i}`).focus();
-    }
+    _debTotal();
     _debPerime();
   });
   zone.addEventListener('click', e => {
@@ -121,12 +202,18 @@ function _debAttacher() {
     _debRendreLignes();
     _debPerime();
   });
+  // Entrée : longueur → quantité → longueur suivante
   zone.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target.dataset.champ) { e.preventDefault(); _debAjouterLigne(); }
+    if (e.key !== 'Enter' || !e.target.dataset.champ) return;
+    e.preventDefault();
+    const i = Number(e.target.closest('.deb-ligne').dataset.i);
+    if (e.target.dataset.champ === 'longueur') { _debEl(`quantite-${i}`).focus(); _debEl(`quantite-${i}`).select(); }
+    else if (i < Debit.lignes.length - 1) _debEl(`longueur-${i + 1}`).focus();
+    else _debAjouterLigne();
   });
   _debEl('ajouter').addEventListener('click', _debAjouterLigne);
   _debEl('vider').addEventListener('click', () => {
-    if (!confirm('Effacer toutes les pièces de ce débit ?')) return;
+    if (!confirm('Effacer toutes les longueurs de ce débit ?')) return;
     Debit.lignes = [_debLigneVide()];
     _debRendreLignes();
     _debPerime();
@@ -136,99 +223,63 @@ function _debAttacher() {
     if (!_debEl('coller').hidden) _debEl('coller-texte').focus();
   });
   _debEl('coller-ok').addEventListener('click', _debColler);
-  ['lame', 'chute', 'commerce', 'stock', 'chantier'].forEach(id => _debEl(id).addEventListener('change', _debPerime));
-  _debEl('calculer').addEventListener('click', () => { Debit.choix = {}; _debCalculer(true); });
-  _debEl('resultat').addEventListener('change', e => {
-    if (!e.target.dataset.barre) return;
-    Debit.choix[e.target.dataset.barre] = e.target.checked;
-    _debCalculer(false);
-  });
+  _debEl('calculer').addEventListener('click', _debCalculer);
   _debEl('resultat').addEventListener('click', e => { if (e.target.closest('[data-deb-imprimer]')) _debImprimer(); });
 }
 
-function _debAjouterLigne() {
-  Debit.lignes.push(_debLigneVide(Debit.lignes.at(-1)));
-  _debRendreLignes();
-  _debPerime();
-  _debEl(`${Debit.lignes.at(-1).profil ? 'longueur' : 'serie'}-${Debit.lignes.length - 1}`).focus();
-}
+/* ── 3. Le calcul ────────────────────────────────────────────────── */
 
-function _debColler() {
-  const { lignes, erreurs } = CalculsDebit.lireTableau(_debEl('coller-texte').value);
-  if (lignes.length) {
-    lignes.forEach(_debRattacher);
-    Debit.lignes = [...Debit.lignes.filter(l => l.profil || l.longueur), ...lignes];
-    _debRendreLignes();
-    _debPerime();
-  }
-  _debEl('coller-texte').value = '';
-  _debEl('coller').hidden = !erreurs.length;
-  _debEl('message').textContent = erreurs.length ? `Non reconnu — ${erreurs.join(' ; ')}`
-    : lignes.length ? '' : 'Aucune ligne reconnue.';
-}
-
-/** Regroupe les pièces par profil et nuance. Retourne null et signale les champs en erreur. */
-function _debLireGroupes() {
-  const groupes = new Map(), fautes = [];
+/** Pièces saisies, ou null après avoir signalé ce qui manque. */
+function _debLirePieces() {
+  const refuser = msg => { _debEl('message').textContent = msg; return null; };
+  if (!Debit.profil) return refuser('Choisissez d\'abord la barre : famille et profil.');
+  const pieces = [];
+  let fautes = 0;
   Debit.lignes.forEach((l, i) => {
-    if (!l.profil.trim() && !l.longueur) return;
+    if (!l.longueur && !String(l.repere).trim()) return;
     const longueur = Math.round(Number(l.longueur)), quantite = Math.round(Number(l.quantite));
-    if (!l.profil.trim()) fautes.push(l.serie ? `profil-${i}` : `serie-${i}`);
-    if (!(longueur > 0)) fautes.push(`longueur-${i}`);
-    if (!(quantite > 0)) fautes.push(`quantite-${i}`);
-    const cle = `${CalculsDebit.cleProfil(l.profil)}|${l.nuance}`;
-    if (!groupes.has(cle)) groupes.set(cle, { profil: l.profil.trim(), nuance: l.nuance, pieces: [] });
-    groupes.get(cle).pieces.push({ longueur, quantite, repere: l.repere.trim() });
+    if (!(longueur > 0)) { _debEl(`longueur-${i}`).classList.add('invalide'); fautes++; }
+    if (!(quantite > 0)) { _debEl(`quantite-${i}`).classList.add('invalide'); fautes++; }
+    pieces.push({ longueur, quantite, repere: String(l.repere).trim() });
   });
-  fautes.forEach(id => _debEl(id)?.classList.add('invalide'));
-  if (fautes.length) { _debEl('message').textContent = 'Complétez les champs en rouge.'; return null; }
-  if (!groupes.size) { _debEl('message').textContent = 'Ajoutez au moins une pièce.'; return null; }
-  // Les nuances précises d'abord : « Toutes » se sert ensuite dans ce qui reste
-  return [...groupes.values()].sort((a, b) => !a.nuance - !b.nuance);
+  if (fautes) return refuser('Complétez les champs en rouge.');
+  return pieces.length ? pieces : refuser('Entrez au moins une longueur à couper.');
 }
 
-async function _debCalculer(relireStock) {
+async function _debCalculer() {
   _debEl('message').textContent = '';
-  const groupes = _debLireGroupes();
-  if (!groupes) return;
+  const pieces = _debLirePieces();
+  if (!pieces) return;
+  const surStock     = _debSource() === 'stock';
   const commerciales = (_debEl('commerce').value.match(/\d[\d\s]*/g) || []).map(x => parseInt(x.replace(/\s/g, ''), 10)).filter(x => x > 0);
-  const lame     = Math.ceil(Math.max(0, Number(_debEl('lame').value) || 0));
-  const chuteMin = Math.max(0, Number(_debEl('chute').value) || 0);
-  const chantier = _debEl('chantier').value;
+  if (!surStock && !commerciales.length) { _debEl('message').textContent = 'Indiquez au moins une longueur de barre à commander.'; return; }
 
   const btn = _debEl('calculer');
   btn.disabled = true;
   btn.textContent = 'Calcul en cours…';
   try {
-    if (!_debEl('stock').checked) Debit.stock = [];
-    else if (relireStock) Debit.stock = (await window.SB.lire('stock', { colonnes: DEBIT_COLONNES })).filter(b => b.statut === 'valide' && b.longueur_m > 0);
+    if (surStock) {
+      await _debLireStock();
+      if (!Debit.stock) { _debEl('message').textContent = 'Le stock n\'a pas pu être lu. Réessayez, ou choisissez « Commander directement ».'; return; }
+    }
     await new Promise(r => setTimeout(r, 20)); // laisse le bouton se redessiner
-
-    const prises = new Set();
-    groupes.forEach(g => {
-      g.barres = Debit.stock.filter(b => !prises.has(b.id) && CalculsDebit.memeProfil(b, g.profil)
-        && (!g.nuance || !b.classe_acier || b.classe_acier === g.nuance)
-        && (b.disponibilite === 'disponible' || (chantier && b.chantier_affectation === chantier)))
-        .map(b => ({ ...b, incertaine: !!g.nuance && !b.classe_acier }))
-        .map(b => ({ ...b, choisie: Debit.choix[b.id] ?? !b.incertaine }));
-      g.plan = CalculsDebit.optimiserDebit({
-        pieces: g.pieces, commerciales, lame, chuteMin, dureeMax: Math.max(200, 1500 / groupes.length),
-        stock: g.barres.filter(b => b.choisie).map(b => ({ id: b.id, longueur: Math.round(b.longueur_m * 1000) })),
-      });
-      g.plan.barres.forEach(b => b.id && prises.add(b.id));
-      g.ml = _debSection(g.profil)?.pml
-        || g.barres[0]?.poids_ml || 0;
-      _debAttribuerReperes(g);
+    const g = { profil: Debit.profil, nuance: Debit.nuance, pieces, barres: surStock ? _debBarres() : [] };
+    g.plan = CalculsDebit.optimiserDebit({
+      pieces, commerciales,
+      lame:     Math.ceil(Math.max(0, Number(_debEl('lame').value) || 0)),
+      chuteMin: Math.max(0, Number(_debEl('chute').value) || 0),
+      stock:    g.barres.filter(b => b.choisie).map(b => ({ id: b.id, longueur: b.mm })),
     });
-    Debit.groupes = groupes;
-    _debRendreResultat();
-  } catch (e) {
-    console.error('[Débit]', e);
-    _debEl('resultat').innerHTML = '';
-    _debEl('message').textContent = 'Le stock n\'a pas pu être lu. Réessayez, ou décochez « Utiliser d\'abord les barres du stock ».';
+    g.ml = _debSection(g.profil)?.pml || g.barres[0]?.poids_ml || 0;
+    _debAttribuerReperes(g);
+    Debit.resultat = g;
+    _debEl('resultat').innerHTML = `<div class="calc-bloc">${_debHtmlGroupe(g)}
+      <button type="button" class="btn btn-rouge" data-deb-imprimer>Imprimer la fiche de débit</button>
+      <p class="calc-aide" style="margin:10px 0 0">Ce plan ne modifie pas le stock : les barres coupées restent à sortir dans l'onglet Profilés.</p></div>`;
+    _debEl('resultat').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Calculer le débit';
+    btn.textContent = 'Optimiser le débit';
   }
 }
 
@@ -275,7 +326,7 @@ function _debHtmlBarre(b) {
   </div>`;
 }
 
-function _debHtmlGroupe(g, avecChoix) {
+function _debHtmlGroupe(g) {
   const p = g.plan, nb = g.pieces.reduce((s, x) => s + x.quantite, 0);
   const entame = p.barres.reduce((s, b) => s + b.longueur, 0);
   const achats = new Map();
@@ -292,15 +343,7 @@ function _debHtmlGroupe(g, avecChoix) {
       <span><strong>${_debMm(p.chutes)} mm</strong>de chutes à garder</span>
     </div>
     ${p.nonPlacees.length ? `<div class="deb-manque">Impossible à couper : ${p.nonPlacees.map(x => `${x.quantite} × ${_debMm(x.longueur)} mm`).join(', ')}. Aucune barre disponible assez longue.</div>` : ''}
-    ${avecChoix && g.barres.length ? `<div class="deb-choix"><span>Barres du stock autorisées :</span>${g.barres.map(b =>
-      `<label><input type="checkbox" data-barre="${_debEsc(b.id)}" ${b.choisie ? 'checked' : ''}> ${_debEsc(b.id)} (${_debMm(b.longueur_m * 1000)} mm${b.incertaine ? ', nuance non renseignée' : ''})</label>`).join('')}</div>` : ''}
     ${g.barresAffichees.map(_debHtmlBarre).join('')}`;
-}
-
-function _debRendreResultat() {
-  _debEl('resultat').innerHTML = `${Debit.groupes.map(g => `<div class="calc-bloc">${_debHtmlGroupe(g, true)}</div>`).join('')}
-    <button type="button" class="btn btn-rouge" data-deb-imprimer>Imprimer la fiche de débit</button>
-    <p class="calc-aide" style="margin-top:10px">Ce plan ne modifie pas le stock : les barres coupées restent à sortir dans l'onglet Profilés.</p>`;
 }
 
 function _debImprimer() {
@@ -323,7 +366,7 @@ function _debImprimer() {
     <header><img src="${new URL('../assets/Logo_LBF.png', window.location.href).href}" alt="Le Bras Frères">
       <div><h1>Fiche de débit</h1>${chantier.value ? _debEsc(chantier.textContent) : ''}</div>
       <div style="text-align:right">${new Date().toLocaleDateString('fr-FR')}<br>Lame ${_debEsc(String(Number(_debEl('lame').value) || 0).replace('.', ','))} mm</div></header>
-    ${Debit.groupes.map(g => _debHtmlGroupe(g, false)).join('')}
+    ${_debHtmlGroupe(Debit.resultat)}
     <script>window.onload = () => window.print();<\/script></body></html>`);
   w.document.close();
 }

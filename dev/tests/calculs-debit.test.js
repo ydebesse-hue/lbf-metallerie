@@ -97,10 +97,11 @@ test('reconnaît les profils du stock', () => {
   assert.ok(!D.memeProfil(b('HEA', '160'), 'HEB 160'));
 });
 
-test('tableau collé depuis Excel : en-tête, nuance facultative, virgules, erreurs', () => {
-  const r = D.lireTableau('Profil\tNuance\tLongueur\tQté\tRepère\nIPE 160\tS235\t2 350\t4\tP1\nHEA 100\t1800,4\t2\n\nUPN 80\tabc\t1');
+test('tableau collé depuis Excel : en-tête, colonnes en trop, quantité absente, erreurs', () => {
+  const r = D.lireTableau('Longueur\tQté\tRepère\n2 350\t4\tP1\n1800,4\nIPE 160\tS235\t950\t2\n\nabc\t1x');
   assert.deepEqual(r.lignes, [
-    { profil: 'IPE 160', nuance: 'S235', longueur: 2350, quantite: 4, repere: 'P1' },
-    { profil: 'HEA 100', nuance: '', longueur: 1800, quantite: 2, repere: '' }]);
+    { longueur: 2350, quantite: 4, repere: 'P1', texte: '' },
+    { longueur: 1800, quantite: 1, repere: '', texte: '' },
+    { longueur: 950, quantite: 2, repere: '', texte: 'IPE 160' }]);
   assert.equal(r.erreurs.length, 1);
 });
