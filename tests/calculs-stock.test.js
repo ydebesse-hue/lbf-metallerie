@@ -99,3 +99,17 @@ test('recherche : tous les mots, début de mot, accents et dimensions', () => {
   assert.deepEqual(q('  '), []);
   assert.deepEqual(q('hea'), []);
 });
+
+test('rappel des débits réservés : 7 jours, puis 7 jours après « garder encore »', () => {
+  const t = Date.parse('2027-01-20T12:00:00Z'), d = n => new Date(t - n * 86400000).toISOString();
+  const liste = [{ id: 1, etat: 'reserve', reserve_le: d(6) }, { id: 2, etat: 'reserve', reserve_le: d(7) }, { id: 3, etat: 'reserve', reserve_le: d(20), rappel_le: d(3) },
+    { id: 4, etat: 'reserve', reserve_le: d(20), rappel_le: d(8) }, { id: 5, etat: 'coupe', reserve_le: d(30) }];
+  assert.deepEqual(C.debitsARappeler(liste, t).map(x => [x.id, x.jours]), [[4, 20], [2, 7]]);
+});
+
+test('emplacements d\'un rack', () => {
+  const l = C.lieuxDuRack({ nom: 'R', nb_allees: 28, nb_etages: 2 });
+  assert.equal(l.length, 56);
+  assert.deepEqual([l[0], l[3], l.at(-1)], ['R - A1', 'R - B2', 'R - AB2']);
+  assert.deepEqual(C.lieuxDuRack({ nom: 'Int', nb_allees: 0, nb_etages: 0 }), ['Int']);
+});

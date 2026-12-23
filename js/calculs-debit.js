@@ -326,6 +326,60 @@
     return res;
   }
 
+  /** Longueur de matière d'une pièce placée (moyenne haut/bas). */
+  const _net = p => (p.bas[1] - p.bas[0] + p.haut[1] - p.haut[0]) / 2;
+
+  /**
+   * Priorité aux barres courtes : vide le stock de la plus courte à la plus longue, puis commande le reste.
+   * Mêmes paramètres et même résultat que optimiserDebit.
+   */
+  function debitBarresCourtes(p) {
+    const restantes = new Map(), affectees = new Map(), barres = [];
+    p.pieces.forEach(x => {
+      const cle = clePiece(x), deja = restantes.get(cle);
+      restantes.set(cle, { ...x, quantite: x.quantite + (deja ? deja.quantite : 0) });
+    });
+    const aPlacer = () => [...restantes.values()].filter(x => x.quantite > 0);
+    const retirer = pieces => pieces.forEach(x => restantes.get(x.cle).quantite--);
+    const stock = [...p.stock].sort((a, b) => a.longueur - b.longueur);
+    const seule = (pieces, options) => optimiserDebit({ ...p, dureeMax: 15, pieces, ...options });
+
+    // Pièces trop longues pour les barres neuves : leur garder d'abord les barres du stock qui conviennent
+    let longues = seule(aPlacer().map(x => ({ ...x, quantite: 1 })), { stock: [] }).nonPlacees.map(x => x.cle);
+    for (const b of stock) {
+      const pieces = aPlacer().filter(x => longues.includes(clePiece(x)));
+      if (!pieces.length) break;
+      const r = seule(pieces, { stock: [b], commerciales: [] }).barres[0];
+      if (!r) continue;
+      affectees.set(b.id, r.pieces);
+      retirer(r.pieces);
+    }
+    for (const b of stock) {
+      const imposees = affectees.get(b.id) || [];
+      imposees.forEach(x => restantes.get(x.cle).quantite++);
+      const pieces = aPlacer().filter(x => imposees.length || !longues.includes(clePiece(x)))
+        .map(x => longues.includes(clePiece(x)) ? { ...x, quantite: imposees.filter(y => y.cle === clePiece(x)).length } : x).filter(x => x.quantite);
+      if (!pieces.length) continue;
+      const r = seule(pieces, { stock: [b], commerciales: imposees.length ? p.commerciales : [] }).barres.find(x => x.id === b.id);
+      if (!r) continue;
+      retirer(r.pieces);
+      barres.push(r);
+    }
+    const fin = optimiserDebit({ ...p, pieces: aPlacer(), stock: [] });
+    barres.push(...fin.barres);
+    const res = { barres, nonPlacees: fin.nonPlacees, achete: fin.achete, utile: 0, perte: 0, chutes: 0 };
+    barres.forEach(b => {
+      const net = b.pieces.reduce((s, x) => s + _net(x), 0), chute = b.garde ? b.reste : 0;
+      res.utile += net;
+      res.chutes += chute;
+      res.perte += b.longueur - net - chute;
+    });
+    // Si des pièces manquent alors que le calcul complet les place toutes, c'est lui qui a raison
+    if (!res.nonPlacees.length) return res;
+    const complet = optimiserDebit(p), manque = r => r.nonPlacees.reduce((s, x) => s + x.longueur * x.quantite, 0);
+    return manque(complet) < manque(res) ? complet : res;
+  }
+
   /** Deux pièces de même clé sont interchangeables (le repère n'en fait pas partie). */
   function clePiece({ longueur, angleG = 0, angleD = 0, forme }) {
     return [longueur, angleG, angleD, angleG && angleD && forme === 'parallele' ? 'parallele' : 'trapeze'].join('|');
@@ -333,7 +387,7 @@
 
   /**
    * Lit un tableau collé : longueur en mm, quantité (1 par défaut), repère, angle gauche, angle droit (facultatifs).
-   * Des colonnes de texte avant la longueur sont admises : `texte` contient la première.
+   * Des colonnes de texte avant la longueur sont admises : `texte` contient la première, `nuance` celle du type S235 si elle y est.
    * Colonnes séparées par tabulation ou point-virgule.
    * @returns {{lignes: Array, erreurs: string[]}}
    */
@@ -346,13 +400,13 @@
       const k = c.findIndex(x => /^\d[\d\s\u00a0\u202f]*([.,]\d+)?$/.test(x));
       const nombre = x => Math.round(parseFloat((x || '').replace(/\s/g, '').replace(',', '.')));
       const longueur = nombre(c[k]), quantite = c[k + 1] ? nombre(c[k + 1]) : 1;
-      if (k >= 0 && longueur > 0 && quantite > 0) lignes.push({ longueur, quantite, repere: c[k + 2] || '', angleG: angle(c[k + 3]), angleD: angle(c[k + 4]), texte: k > 0 ? c[0] : '' });
+      if (k >= 0 && longueur > 0 && quantite > 0) lignes.push({ longueur, quantite, repere: c[k + 2] || '', angleG: angle(c[k + 3]), angleD: angle(c[k + 4]), texte: k > 0 ? c[0] : '', nuance: (c.slice(1, Math.max(k, 1)).find(x => /^S\d{3}/i.test(x)) || '').slice(0, 4).toUpperCase() });
       else if (i > 0) erreurs.push(`Ligne ${i + 1} : « ${brut.trim().slice(0, 60)} »`);
     });
     return { lignes, erreurs };
   }
 
-  const api = { cleProfil, memeProfil, plansDeCoupe, pieceRealisable, clePiece, optimiserDebit, lireTableau };
+  const api = { cleProfil, memeProfil, plansDeCoupe, pieceRealisable, clePiece, optimiserDebit, debitBarresCourtes, lireTableau };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.CalculsDebit = api;
 })(typeof window !== 'undefined' ? window : globalThis);

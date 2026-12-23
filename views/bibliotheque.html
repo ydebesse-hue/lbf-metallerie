@@ -929,8 +929,6 @@ header {
 #deb-resultat { scroll-margin-top:130px; }
 #deb-message { margin-top:10px; color:#d2232a; font-weight:bold; font-size:14px; }
 #deb-message:empty { display:none; }
-.deb-kpi { display:flex; flex-wrap:wrap; gap:8px 28px; margin:8px 0 16px; font-size:14px; }
-.deb-kpi strong { display:block; font-size:20px; }
 .deb-barre { margin-bottom:14px; }
 .deb-barre-titre { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; margin-bottom:4px; }
 .deb-achat .deb-barre-titre strong { color:#d2232a; }
@@ -951,11 +949,64 @@ header {
 .deb-table label { display:block; padding:4px 0; cursor:pointer; }
 .deb-table.inactif { opacity:.5; }
 .deb-manque { padding:10px 12px; margin-bottom:14px; background:#fdecea; color:#a5171d; font-weight:bold; font-size:14px; }
+.deb-tete { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 16px; margin-bottom:8px; }
+#deb-etapes { display:flex; gap:6px; list-style:none; margin:0; padding:0; font-size:13px; }
+#deb-etapes li { padding:4px 12px; border:1px solid #bbb; border-radius:14px; color:#666; }
+#deb-etapes li[aria-current] { background:#1e1e23; border-color:#1e1e23; color:#fff; font-weight:bold; }
+.deb-fiche, .deb-lieux { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:4px 14px; }
+.deb-fiche input, .deb-fiche select, .deb-lieux select, .deb-lieux input { min-height:40px; font-size:16px; }
+.deb-lieux .invalide { border-color:#d2232a; }
+#panel-debit [hidden] { display:none; }
+#deb-etat { align-self:center; font-size:13px; color:#666; }
+#deb-message-actions { color:#d2232a; font-weight:bold; font-size:14px; margin-top:10px; }
+#deb-message-actions:empty { display:none; }
+#deb-titre-longueurs { margin:18px 0 6px; font-size:16px; }
+.deb-lien { margin-top:16px; padding:8px 0; border:none; background:none; color:#d2232a; text-decoration:underline; font:14px Tahoma,sans-serif; cursor:pointer; }
+.deb-onglets { display:flex; flex-wrap:wrap; gap:8px; padding:6px 0 10px; }
+.deb-onglets button { flex:none; min-height:48px; padding:6px 14px; border:2px solid #ccc; border-radius:6px; background:#fff; color:#222; text-align:left; font:14px Tahoma,sans-serif; cursor:pointer; }
+.deb-onglets button[aria-selected=true] { border-color:#d2232a; background:#fdf3f3; }
+.deb-onglets strong, .deb-onglets small { display:block; }
+.deb-onglets small { font-size:12px; color:#666; }
+.deb-onglets .deb-plus { border-style:dashed; }
+.deb-section { margin:18px 0 0; border:2px solid #1e1e23; border-radius:6px; overflow:hidden; }
+.deb-bandeau { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:2px 16px; padding:10px 14px; background:#1e1e23; color:#fff; }
+.deb-section h4 { margin:0; font-size:18px; }
+.deb-bandeau span { font-size:14px; color:#d4d5d9; }
+.deb-corps { padding:10px 14px 14px; }
+.deb-section .deb-barre { margin:8px 0 16px; }
+.deb-saisie-section { margin-top:0; }
+.deb-liste { width:100%; border-collapse:collapse; font-size:15px; }
+.deb-liste th { padding:6px 8px; border-bottom:2px solid #ccc; color:#666; font-size:12px; text-align:left; }
+.deb-liste td { padding:8px; border-bottom:1px solid #ddd; }
+.deb-liste .n { text-align:right; white-space:nowrap; }
+.deb-liste small { display:block; font-size:12px; color:#666; }
+.deb-liste input { display:block; width:24px; height:24px; accent-color:#2c5f34; }
+.deb-case-vide { display:block; width:15px; height:15px; border:1.5px solid #222; }
+.deb-rack td { background:#eee; font-weight:bold; }
+.deb-tri { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0 10px; font-size:14px; }
+.deb-tri .btn { background:#fff; color:#222; border:2px solid #ccc; }
+.deb-tri .btn[aria-pressed=true] { border-color:#d2232a; background:#fdf3f3; }
+.deb-choix { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:12px; }
+.deb-choix button { display:flex; flex-direction:column; gap:4px; padding:14px 16px; border:2px solid #ccc; border-radius:6px; background:#fff; color:#222; text-align:left; font:14px Tahoma,sans-serif; cursor:pointer; }
+.deb-choix button[aria-checked=true] { border-color:#d2232a; background:#fdf3f3; }
+.deb-choix strong { font-size:18px; }
+.deb-choix small { font-size:13px; color:#666; }
+.deb-choix dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:auto 0 0; padding-top:8px; }
+.deb-choix dt { color:#666; }
+.deb-choix dd { margin:0; font-weight:bold; text-align:right; }
+.deb-note { margin-top:10px; }
+#deb-resultat .deb-lieux { margin-top:10px; }
+.deb-ok { color:#2c5f34; }
+.deb-imprimer { margin-top:16px; }
+#deb-resultat .calc-bloc > p { font-size:14px; }
 @media (max-width:700px) {
   .deb-ligne { grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1fr) 36px; gap:6px; }
   .deb-ligne input, .deb-ligne select { font-size:16px; }
   .deb-ligne.avec-angles { grid-template-columns:repeat(3,minmax(0,1fr)) 36px; }
   .deb-ligne.avec-angles > :nth-child(4) { grid-column:1; } .deb-ligne.avec-angles .deb-suppr { grid-row:1; grid-column:4; }
+  .deb-liste { font-size:14px; } .deb-liste th, .deb-liste td { padding:8px 4px; } .deb-liste th { font-size:11px; }
+  .deb-corps { padding:10px 10px 12px; } #panel-debit .calc-bloc { padding:14px 12px; }
+  .deb-onglets button { padding:6px 10px; }
   #panel-debit { padding:12px 12px 40px; }
   #panel-debit .calc-conv-grille { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; }
   #panel-debit .calc-conv-grille input, #panel-debit .calc-conv-grille select { width:100%; min-height:38px; font-size:16px; }
@@ -1117,7 +1168,7 @@ header {
   <button class="sub-tab active" onclick="switchOnglet('profils',this)">Bibliothèque profilés</button>
   <button class="sub-tab" onclick="switchOnglet('comparateur',this)">Comparateur profilés</button>
   <button class="sub-tab" onclick="switchOnglet('calcul-toles',this)">Calcul tôles</button>
-  <button class="sub-tab" onclick="switchOnglet('debit',this)">Débit de barres</button>
+  <button class="sub-tab" id="onglet-debit" onclick="switchOnglet('debit',this)">Débit de barres</button>
   <button class="sub-tab" onclick="switchOnglet('memo-galva',this)">Mémo galva</button>
 </div>
 
@@ -1158,17 +1209,31 @@ header {
 ══════════════════════ -->
 <div id="panel-debit" class="calc-wrap" style="display:none">
   <div class="calc-bloc">
-    <h3>1. La barre</h3>
+    <div class="deb-tete"><h3>Le débit</h3><ol id="deb-etapes" aria-label="Étape du débit"></ol></div>
+    <div class="deb-fiche">
+      <div class="fr" id="deb-ouvrir-champ" hidden><label for="deb-ouvrir">Débit enregistré</label><select id="deb-ouvrir"></select></div>
+      <div class="fr"><label for="deb-chantier">Chantier</label><select id="deb-chantier"><option value="">—</option></select></div>
+      <div class="fr"><label for="deb-nom">Nom du débit</label><input type="text" id="deb-nom" maxlength="80" placeholder="Nom du chantier si vide"></div>
+    </div>
+    <div class="deb-actions">
+      <button type="button" class="btn btn-rouge" id="deb-enregistrer" hidden>Enregistrer</button>
+      <button type="button" class="btn btn-gris" id="deb-nouveau">Nouveau débit</button>
+      <button type="button" class="btn btn-gris" id="deb-supprimer" hidden>Supprimer</button>
+      <span id="deb-etat" aria-live="polite"></span>
+    </div>
+  </div>
+  <div id="deb-saisie">
+  <div class="calc-bloc">
+    <h3>1. Les sections</h3>
+    <div class="deb-onglets" id="deb-onglets" role="tablist"></div>
+    <div class="deb-section deb-saisie-section"><div class="deb-corps">
     <div class="calc-conv-grille">
       <div class="fr"><label for="deb-serie">Famille</label><select id="deb-serie"><option value="">Chargement…</option></select></div>
       <div class="fr"><label for="deb-profil">Profil</label><select id="deb-profil" disabled></select></div>
       <div class="fr"><label for="deb-nuance">Nuance</label><select id="deb-nuance"></select></div>
-      <div class="fr"><label for="deb-chantier">Chantier (facultatif)</label><select id="deb-chantier"><option value="">—</option></select></div>
     </div>
     <div id="deb-dispo" aria-live="polite"></div>
-  </div>
-  <div class="calc-bloc">
-    <h3>2. Les longueurs à couper</h3>
+    <h4 id="deb-titre-longueurs">À couper</h4>
     <label class="deb-case"><input type="checkbox" id="deb-angles"> Coupes d'angle</label>
     <div id="deb-angles-options" hidden>
       <div class="fr"><label for="deb-plan">Angle vu sur</label><select id="deb-plan"></select></div>
@@ -1178,17 +1243,19 @@ header {
     <div class="deb-actions">
       <button type="button" class="btn btn-gris" id="deb-ajouter">+ Longueur</button>
       <button type="button" class="btn btn-gris" id="deb-coller-ouvrir">Coller depuis Excel</button>
-      <button type="button" class="btn btn-gris" id="deb-vider">Tout effacer</button>
+      <button type="button" class="btn btn-gris" id="deb-vider">Effacer les longueurs</button>
       <strong id="deb-total"></strong>
     </div>
     <div id="deb-coller" hidden>
-      <label for="deb-coller-texte">Colonnes : longueur en mm, quantité, repère, angle gauche, angle droit (les trois derniers sont facultatifs)</label>
-      <textarea id="deb-coller-texte" rows="5" placeholder="2350&#9;4&#9;P1"></textarea>
+      <label for="deb-coller-texte">Colonnes : profil et nuance (facultatifs), longueur en mm, quantité, repère, angle gauche, angle droit. Chaque profil reconnu va dans sa section.</label>
+      <textarea id="deb-coller-texte" rows="5" placeholder="IPE 160&#9;S235&#9;2350&#9;4&#9;P1"></textarea>
       <button type="button" class="btn btn-rouge" id="deb-coller-ok">Ajouter ces longueurs</button>
     </div>
+    <button type="button" class="deb-lien" id="deb-retirer-section" hidden>Retirer cette section du débit</button>
+    </div></div>
   </div>
   <div class="calc-bloc">
-    <h3>3. L'optimisation</h3>
+    <h3>2. Les réglages</h3>
     <div class="deb-source" role="radiogroup" aria-label="Source des barres">
       <label><input type="radio" name="deb-source" value="stock"><span><strong>Stock, puis commande</strong><small>Les barres disponibles d'abord, le reste à commander</small></span></label>
       <label><input type="radio" name="deb-source" value="commande"><span><strong>Commander directement</strong><small>Des barres neuves uniquement, sans toucher au stock</small></span></label>
@@ -1202,6 +1269,7 @@ header {
     <label class="deb-case"><input type="checkbox" id="deb-purge-stock"> Purger aussi les barres et chutes du stock</label>
     <button type="button" class="btn btn-rouge" id="deb-calculer">Optimiser le débit</button>
     <p id="deb-message" role="alert"></p>
+  </div>
   </div>
   <div id="deb-resultat" aria-live="polite"></div>
 </div>
@@ -1504,8 +1572,9 @@ header {
 <script src="../js/profils-utils.js?v=20260413"></script>
 <script src="../js/bibliotheque.js?v=20260703"></script>
 <script src="../js/calcul-toles.js?v=20260723b"></script>
-<script src="../js/calculs-debit.js?v=20261223d"></script>
-<script src="../js/debit.js?v=20261223f"></script>
+<script src="../js/calculs-debit.js?v=20261224"></script>
+<script src="../js/calculs-stock.js?v=20261223"></script>
+<script src="../js/debit.js?v=20261224"></script>
 <script src="../js/comparateur-profils.js?v=20260705b"></script>
 <script>
 /* ══════════════════════════════════════════════
@@ -1544,6 +1613,8 @@ function biblioSetHeaderProfil(profil) {
   biblioSetHeaderProfil(profil);
 
   // Initialisation du module
+  // Lien direct vers un débit (rappel de l'accueil du stock)
+  if (new URLSearchParams(window.location.search).has('debit')) switchOnglet('debit', document.getElementById('onglet-debit'));
   await biblioInit(profil);
 })();
 
