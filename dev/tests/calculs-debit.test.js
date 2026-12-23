@@ -5,25 +5,37 @@ const D = require('../js/calculs-debit.js');
 const base = { stock: [], commerciales: [6000, 12000], lame: 3, chuteMin: 500 };
 const calc = p => D.optimiserDebit({ ...base, ...p });
 
-/** Le plan doit toujours être réalisable, quoi que trouve l'optimisation. */
+/** Contrôle indépendant : le plan doit être réalisable à la scie, quoi que trouve l'optimisation. */
 function verifier(p, r) {
-  const lame = p.lame ?? base.lame, coupees = new Map(), vues = new Set();
+  const q = { ...base, purgeNeuf: 0, purgeStock: 0, hauteur: 0, ...p }, tan = a => Math.tan((a || 0) * Math.PI / 180);
+  const coupees = new Map(), vues = new Set(), eps = 1e-3;
   r.barres.forEach(b => {
-    const longueurs = b.pieces.reduce((s, x) => s + x, 0);
-    assert.ok(longueurs + (b.pieces.length - 1) * lame <= b.longueur, `barre ${b.id} trop remplie`);
-    assert.equal(b.reste, D.resteApres(b.longueur, b.pieces, lame));
+    const purge = b.id === null ? q.purgeNeuf : q.purgeStock;
+    b.pieces.forEach((x, k) => {
+      const [bg, bd] = x.bas, [hg, hd] = x.haut, prec = b.pieces[k - 1];
+      assert.ok(Math.abs(Math.max(bd, hd) - Math.min(bg, hg) - x.longueur) < eps, 'longueur hors tout');
+      const biais = [Math.abs(bg - hg), Math.abs(bd - hd)].sort((m, n) => m - n), voulu = [q.hauteur * tan(x.angleG), q.hauteur * tan(x.angleD)].sort((m, n) => m - n);
+      biais.forEach((v, n) => assert.ok(Math.abs(v - voulu[n]) < eps, 'angle'));
+      if (x.angleG && x.angleD) assert.equal((hg - bg) * (hd - bd) > 0, x.forme === 'parallele', 'forme');
+      const lameMin = prec ? q.lame / Math.cos(Math.atan(Math.max(Math.abs(prec.bas[1] - prec.haut[1]), Math.abs(bg - hg)) / (q.hauteur || 1))) : 0;
+      const gauche = prec ? [prec.bas[1], prec.haut[1]] : [purge ? purge + q.lame : 0, purge ? purge + q.lame : 0];
+      assert.ok(bg - gauche[0] >= lameMin - eps && hg - gauche[1] >= lameMin - eps, 'les pièces se chevauchent');
+      assert.ok(Math.max(bd, hd) <= b.longueur - purge - (purge ? q.lame : 0) + eps, 'dépasse la barre');
+      coupees.set(x.cle, (coupees.get(x.cle) || 0) + 1);
+    });
+    const bout = Math.max(...b.pieces.at(-1).bas, ...b.pieces.at(-1).haut);
+    assert.ok(b.reste <= b.longueur - bout + eps);
     if (b.id !== null) {
       assert.ok(!vues.has(b.id), `barre ${b.id} utilisée deux fois`);
       vues.add(b.id);
       assert.equal(p.stock.find(s => s.id === b.id).longueur, b.longueur);
     }
-    b.pieces.forEach(l => coupees.set(l, (coupees.get(l) || 0) + 1));
   });
-  r.nonPlacees.forEach(x => coupees.set(x.longueur, (coupees.get(x.longueur) || 0) + x.quantite));
+  r.nonPlacees.forEach(x => coupees.set(x.cle, (coupees.get(x.cle) || 0) + x.quantite));
   const voulues = new Map();
-  p.pieces.forEach(x => voulues.set(x.longueur, (voulues.get(x.longueur) || 0) + x.quantite));
+  p.pieces.forEach(x => voulues.set(D.clePiece(x), (voulues.get(D.clePiece(x)) || 0) + x.quantite));
   assert.deepEqual([...coupees].sort(), [...voulues].sort());
-  assert.equal(r.utile + r.sciure + r.perte + r.chutes, r.barres.reduce((s, b) => s + b.longueur, 0));
+  assert.ok(Math.abs(r.utile + r.perte + r.chutes - r.barres.reduce((s, b) => s + b.longueur, 0)) < eps);
 }
 
 test('exemple IPE 160 : stock utilisé, une barre de 12 m à commander', () => {
@@ -60,15 +72,15 @@ test('sans barre commerciale, signale ce qui manque', () => {
   const p = { stock: [{ id: 'A', longueur: 3000 }], commerciales: [], pieces: [{ longueur: 2000, quantite: 3 }] };
   const r = calc(p);
   verifier(p, r);
-  assert.deepEqual(r.nonPlacees, [{ longueur: 2000, quantite: 2 }]);
+  assert.deepEqual(r.nonPlacees.map(x => [x.longueur, x.quantite]), [[2000, 2]]);
 });
 
 test('pièce trop longue pour tout, et pièce qui n\'entre que dans le stock', () => {
   const p = { stock: [{ id: 'A', longueur: 14000 }], commerciales: [6000], pieces: [{ longueur: 13000, quantite: 1 }, { longueur: 15000, quantite: 1 }, { longueur: 900, quantite: 2 }] };
   const r = calc(p);
   verifier(p, r);
-  assert.deepEqual(r.nonPlacees, [{ longueur: 15000, quantite: 1 }]);
-  assert.equal(r.barres.find(b => b.id === 'A').pieces[0], 13000);
+  assert.deepEqual(r.nonPlacees.map(x => [x.longueur, x.quantite]), [[15000, 1]]);
+  assert.equal(r.barres.find(b => b.id === 'A').pieces[0].longueur, 13000);
 });
 
 test('200 débits tirés au hasard sont tous réalisables et proches du minimum théorique', () => {
@@ -87,6 +99,56 @@ test('200 débits tirés au hasard sont tous réalisables et proches du minimum 
   assert.ok(achete / mini < 1.2, `ratio ${achete / mini}`);
 });
 
+test('onglets à 45° : les trapèzes s\'emboîtent tête-bêche', () => {
+  // 6 × 1000 en 100 de haut : 6100 mis bout à bout, mais 5 emboîtements de 100 mm
+  const p = { hauteur: 100, commerciales: [6000], pieces: [{ longueur: 1000, quantite: 6, angleG: 45, angleD: 45 }] };
+  const r = calc(p);
+  verifier(p, r);
+  assert.equal(r.barres.length, 1);
+  const c = calc({ ...p, symetrie: 'aucune' });
+  verifier(p, c);
+  assert.equal(c.barres.length, 2, 'une cornière ne peut pas être retournée');
+});
+
+test('un parallélogramme s\'emboîte sans retournement', () => {
+  const p = { hauteur: 100, symetrie: 'aucune', commerciales: [6000], pieces: [{ longueur: 1000, quantite: 6, angleG: 45, angleD: 45, forme: 'parallele' }] };
+  const r = calc(p);
+  verifier(p, r);
+  assert.equal(r.barres.length, 1);
+});
+
+test('purge : deux bouts et deux traits de lame en moins', () => {
+  const p = q => ({ purgeNeuf: 20, commerciales: [6000], pieces: [{ longueur: q, quantite: 1 }] });
+  verifier(p(5954), calc(p(5954)));
+  assert.equal(calc(p(5954)).barres.length, 1); // 20 + 3 + 5954 + 3 + 20
+  assert.equal(calc(p(5955)).nonPlacees.length, 1);
+  const s = { purgeNeuf: 20, stock: [{ id: 'A', longueur: 2000 }], pieces: [{ longueur: 2000, quantite: 1 }] };
+  assert.equal(calc(s).barres[0].id, 'A', 'sans purge sur le stock, la barre sert entière');
+});
+
+test('150 débits avec angles et purges tirés au hasard sont tous réalisables', () => {
+  let g = 11; const h = n => (g = (g * 48271) % 2147483647) % n;
+  for (let i = 0; i < 150; i++) {
+    const p = { dureeMax: 30, lame: h(5), hauteur: 20 + h(300), symetrie: ['totale', 'demi', 'aucune'][h(3)], purgeNeuf: h(3) * 10, purgeStock: h(2) * 15, commerciales: [6000, 12000],
+      stock: Array.from({ length: h(4) }, (_, k) => ({ id: 'S' + k, longueur: 1500 + h(12000) })),
+      pieces: Array.from({ length: 1 + h(4) }, () => ({ longueur: 1200 + h(4000), quantite: 1 + h(6), angleG: [0, 0, 30, 45, 60][h(5)], angleD: [0, 22.5, 45, 45][h(4)], forme: h(2) ? 'parallele' : 'trapeze' })) };
+    p.pieces = p.pieces.filter(x => D.pieceRealisable(x, p.hauteur));
+    const r = calc(p);
+    verifier(p, r);
+    assert.deepEqual(r.nonPlacees, []);
+  }
+});
+
+test('plans de coupe selon la famille', () => {
+  const s = (serie, d) => D.plansDeCoupe({ serie, ...d }).map(p => [p.hauteur, p.symetrie]);
+  assert.deepEqual(s('IPE', { h: 160, b: 82 }), [[160, 'totale'], [82, 'totale']]);
+  assert.deepEqual(s('UPN', { h: 100, b: 50 }), [[100, 'demi'], [50, 'aucune']]);
+  assert.deepEqual(s('L égale', { a: 40, b: 40 }), [[40, 'aucune'], [40, 'aucune']]);
+  assert.deepEqual(s('SHS', { a: 50, e: 3 }), [[50, 'totale']]);
+  assert.deepEqual(s('Plat', { b: 60, e: 8 }), [[60, 'totale'], [8, 'totale']]);
+  assert.deepEqual(s('CHS', { d: 76.1, e: 3 }), [[76.1, 'totale']]);
+});
+
 test('reconnaît les profils du stock', () => {
   const b = (section_type, designation) => ({ section_type, designation });
   assert.ok(D.memeProfil(b('IPE', '160'), 'IPE 160'));
@@ -98,10 +160,10 @@ test('reconnaît les profils du stock', () => {
 });
 
 test('tableau collé depuis Excel : en-tête, colonnes en trop, quantité absente, erreurs', () => {
-  const r = D.lireTableau('Longueur\tQté\tRepère\n2 350\t4\tP1\n1800,4\nIPE 160\tS235\t950\t2\n\nabc\t1x');
+  const r = D.lireTableau('Longueur\tQté\tRepère\tG\tD\n2 350\t4\tP1\t45\t22,5°\n1800,4\nIPE 160\tS235\t950\t2\n\nabc\t1x');
   assert.deepEqual(r.lignes, [
-    { longueur: 2350, quantite: 4, repere: 'P1', texte: '' },
-    { longueur: 1800, quantite: 1, repere: '', texte: '' },
-    { longueur: 950, quantite: 2, repere: '', texte: 'IPE 160' }]);
+    { longueur: 2350, quantite: 4, repere: 'P1', angleG: 45, angleD: 22.5, texte: '' },
+    { longueur: 1800, quantite: 1, repere: '', angleG: 0, angleD: 0, texte: '' },
+    { longueur: 950, quantite: 2, repere: '', angleG: 0, angleD: 0, texte: 'IPE 160' }]);
   assert.equal(r.erreurs.length, 1);
 });

@@ -9,7 +9,7 @@
 const Debit = {
   pret: false,
   serie: '', profil: '', nuance: 'S235',
-  lignes: [],         // { longueur, quantite, repere }
+  lignes: [],         // { longueur, quantite, repere, angleG, angleD, forme }
   stock: null,        // barres valides, tous profils ; null tant que non lu
   choix: {},          // id de barre → true/false quand l'utilisateur a coché ou décoché
   resultat: null,
@@ -35,6 +35,10 @@ async function debitInit() {
   _debEl('lame').value     = b.lame ?? 3;
   _debEl('chute').value    = b.chute ?? 500;
   _debEl('commerce').value = b.commerce ?? '6000, 12000';
+  _debEl('purge').value    = b.purge ?? 0;
+  _debEl('purge-stock').checked = b.purgeStock ?? true;
+  _debEl('angles').checked = b.angles ?? false;
+  Debit.plan = b.plan || 0;
   document.querySelector(`[name="deb-source"][value="${b.source === 'commande' ? 'commande' : 'stock'}"]`).checked = true;
   _debEl('nuance').innerHTML = `${DEBIT_NUANCES.map(n => `<option>${n}</option>`).join('')}<option value="">Toutes</option>`;
   _debEl('nuance').value = Debit.nuance;
@@ -59,14 +63,21 @@ async function debitInit() {
 
 const _debSections  = () => (Biblio.data?.standard || []).flatMap(f => f.sections);
 const _debSection   = profil => _debSections().find(s => CalculsDebit.cleProfil(s.desig) === CalculsDebit.cleProfil(profil));
-const _debLigneVide = () => ({ longueur: '', quantite: 1, repere: '' });
+const _debLigneVide = () => ({ longueur: '', quantite: 1, repere: '', angleG: '', angleD: '', forme: 'trapeze' });
+const _debAngles    = () => _debEl('angles').checked;
+const _debDegres    = v => `${String(v).replace('.', ',')}°`;
+
+/** Plans de coupe du profil choisi, et celui qui est retenu. */
+const _debPlans = () => CalculsDebit.plansDeCoupe(_debSection(Debit.profil) || {});
+const _debPlan  = () => _debPlans()[_debEl('plan').value] || _debPlans()[0] || { hauteur: 0, symetrie: 'aucune' };
 const _debSource    = () => document.querySelector('[name="deb-source"]:checked').value;
 
 function _debSauver() {
   try {
     localStorage.setItem(DEBIT_CLE, JSON.stringify({
       serie: Debit.serie, profil: Debit.profil, nuance: Debit.nuance, lignes: Debit.lignes, source: _debSource(),
-      lame: _debEl('lame').value, chute: _debEl('chute').value, commerce: _debEl('commerce').value, chantier: _debEl('chantier').value,
+      lame: _debEl('lame').value, chute: _debEl('chute').value, commerce: _debEl('commerce').value,
+      purge: _debEl('purge').value, purgeStock: _debEl('purge-stock').checked, angles: _debAngles(), plan: Number(_debEl('plan').value) || 0, chantier: _debEl('chantier').value,
     }));
   } catch {}
 }
@@ -85,7 +96,15 @@ function _debRendreProfils() {
     .map(s => `<option>${_debEsc(s.desig)}</option>`).join('')}`;
   _debEl('profil').value    = Debit.profil;
   _debEl('profil').disabled = !Debit.serie;
+  _debRendrePlans();
   _debRendreDispo();
+}
+
+function _debRendrePlans() {
+  _debEl('plan').innerHTML = _debPlans().map((p, i) => `<option value="${i}">${p.libelle} (${String(p.hauteur).replace('.', ',')} mm)</option>`).join('')
+    || '<option value="0">Choisissez le profil</option>';
+  _debEl('plan').value = _debPlans()[Debit.plan] ? Debit.plan : 0;
+  _debEl('angles-options').hidden = !_debAngles();
 }
 
 async function _debLireStock() {
@@ -144,10 +163,14 @@ function _debRendreDispo() {
 function _debRendreLignes() {
   _debEl('lignes').innerHTML = Debit.lignes.map((l, i) => {
     const champ = (nom, libelle, attrs) => `<div><label for="deb-${nom}-${i}">${libelle}</label><input id="deb-${nom}-${i}" data-champ="${nom}" value="${_debEsc(l[nom])}" ${attrs}></div>`;
-    return `<div class="deb-ligne" data-i="${i}">
+    return `<div class="deb-ligne${_debAngles() ? ' avec-angles' : ''}" data-i="${i}">
       ${champ('longueur', 'Longueur (mm)', 'type="number" min="1" step="1" inputmode="numeric" enterkeyhint="next"')}
       ${champ('quantite', 'Quantité', 'type="number" min="1" step="1" inputmode="numeric" enterkeyhint="next"')}
       ${champ('repere', 'Repère', 'maxlength="20" placeholder="facultatif" enterkeyhint="next"')}
+      ${_debAngles() ? `${champ('angleG', 'Angle G (°)', 'type="number" min="0" max="75" step="0.5" inputmode="decimal" placeholder="0"')}
+      ${champ('angleD', 'Angle D (°)', 'type="number" min="0" max="75" step="0.5" inputmode="decimal" placeholder="0"')}
+      <div><label for="deb-forme-${i}">Biais</label><select id="deb-forme-${i}" data-champ="forme">
+        <option value="trapeze">/ \\ opposés</option><option value="parallele"${l.forme === 'parallele' ? ' selected' : ''}>/ / parallèles</option></select></div>` : ''}
       <button type="button" class="deb-suppr" title="Retirer cette longueur" aria-label="Retirer cette longueur">✕</button>
     </div>`;
   }).join('');
@@ -172,7 +195,8 @@ function _debColler() {
   const autres = lignes.filter(l => { const s = l.texte && _debSection(l.texte); return s && s.desig !== Debit.profil; });
   const gardees = lignes.filter(l => !autres.includes(l));
   if (gardees.length) {
-    Debit.lignes = [...Debit.lignes.filter(l => l.longueur), ...gardees.map(({ longueur, quantite, repere }) => ({ longueur, quantite, repere }))];
+    Debit.lignes = [...Debit.lignes.filter(l => l.longueur), ...gardees.map(l => ({ ..._debLigneVide(), longueur: l.longueur, quantite: l.quantite, repere: l.repere, angleG: l.angleG || '', angleD: l.angleD || '' }))];
+    if (gardees.some(l => l.angleG || l.angleD)) { _debEl('angles').checked = true; _debRendrePlans(); }
     _debRendreLignes();
     _debPerime();
   }
@@ -186,11 +210,12 @@ function _debColler() {
 
 function _debAttacher() {
   _debEl('serie').addEventListener('change', e => { Debit.serie = e.target.value; Debit.profil = ''; Debit.choix = {}; _debRendreProfils(); _debPerime(); });
-  _debEl('profil').addEventListener('change', e => { Debit.profil = e.target.value; Debit.choix = {}; _debRendreDispo(); _debPerime(); });
+  _debEl('profil').addEventListener('change', e => { Debit.profil = e.target.value; Debit.choix = {}; Debit.plan = 0; _debRendrePlans(); _debRendreDispo(); _debPerime(); });
   _debEl('nuance').addEventListener('change', e => { Debit.nuance = e.target.value; Debit.choix = {}; _debRendreDispo(); _debPerime(); });
   _debEl('chantier').addEventListener('change', () => { _debRendreDispo(); _debPerime(); });
   document.querySelectorAll('[name="deb-source"]').forEach(r => r.addEventListener('change', () => { _debRendreDispo(); _debPerime(); }));
-  ['lame', 'chute', 'commerce'].forEach(id => _debEl(id).addEventListener('change', _debPerime));
+  _debEl('angles').addEventListener('change', () => { _debRendrePlans(); _debRendreLignes(); _debPerime(); });
+  ['lame', 'chute', 'commerce', 'purge', 'purge-stock', 'plan'].forEach(id => _debEl(id).addEventListener('change', _debPerime));
   _debEl('dispo').addEventListener('change', e => { Debit.choix[e.target.dataset.barre] = e.target.checked; _debPerime(); });
   _debEl('dispo').addEventListener('click', e => { if (e.target.closest('[data-deb-relire]')) _debLireStock(); });
 
@@ -240,15 +265,28 @@ function _debLirePieces() {
   const refuser = msg => { _debEl('message').textContent = msg; return null; };
   if (!Debit.profil) return refuser('Choisissez d\'abord la barre : famille et profil.');
   const pieces = [];
-  let fautes = 0;
+  let fautes = 0, tropCourte = 0;
   Debit.lignes.forEach((l, i) => {
     if (!l.longueur && !String(l.repere).trim()) return;
     const longueur = Math.round(Number(l.longueur)), quantite = Math.round(Number(l.quantite));
     if (!(longueur > 0)) { _debEl(`longueur-${i}`).classList.add('invalide'); fautes++; }
     if (!(quantite > 0)) { _debEl(`quantite-${i}`).classList.add('invalide'); fautes++; }
-    pieces.push({ longueur, quantite, repere: String(l.repere).trim() });
+    const piece = { longueur, quantite, repere: String(l.repere).trim() };
+    if (_debAngles()) {
+      ['angleG', 'angleD'].forEach(a => {
+        piece[a] = Number(l[a]) || 0;
+        if (piece[a] < 0 || piece[a] > 75) { _debEl(`${a}-${i}`).classList.add('invalide'); fautes++; }
+      });
+      piece.forme = l.forme;
+      if (!fautes && !CalculsDebit.pieceRealisable(piece, _debPlan().hauteur)) {
+        _debEl(`longueur-${i}`).classList.add('invalide');
+        tropCourte = longueur;
+      }
+    }
+    pieces.push(piece);
   });
-  if (fautes) return refuser('Complétez les champs en rouge.');
+  if (fautes) return refuser('Corrigez les champs en rouge. Les angles vont de 0 à 75°.');
+  if (tropCourte) return refuser(`${_debMm(tropCourte)} mm est trop court pour ces angles : les deux biais se croisent.`);
   return pieces.length ? pieces : refuser('Entrez au moins une longueur à couper.');
 }
 
@@ -270,10 +308,15 @@ async function _debCalculer() {
     }
     await new Promise(r => setTimeout(r, 20)); // laisse le bouton se redessiner
     const g = { profil: Debit.profil, nuance: Debit.nuance, pieces, barres: surStock ? _debBarres() : [] };
+    const purge = Math.max(0, Number(_debEl('purge').value) || 0);
     g.plan = CalculsDebit.optimiserDebit({
       pieces, commerciales,
       lame:     Math.ceil(Math.max(0, Number(_debEl('lame').value) || 0)),
       chuteMin: Math.max(0, Number(_debEl('chute').value) || 0),
+      purgeNeuf:  purge,
+      purgeStock: _debEl('purge-stock').checked ? purge : 0,
+      hauteur:    _debPlan().hauteur,
+      symetrie:   _debPlan().symetrie,
       stock:    g.barres.filter(b => b.choisie).map(b => ({ id: b.id, longueur: b.mm })),
     });
     g.ml = _debSection(g.profil)?.pml || g.barres[0]?.poids_ml || 0;
@@ -293,42 +336,57 @@ async function _debCalculer() {
 function _debAttribuerReperes(g) {
   const file = new Map();
   g.pieces.forEach(p => {
-    if (!file.has(p.longueur)) file.set(p.longueur, []);
-    file.get(p.longueur).push({ repere: p.repere, n: p.quantite });
+    const cle = CalculsDebit.clePiece(p);
+    if (!file.has(cle)) file.set(cle, []);
+    file.get(cle).push({ repere: p.repere, n: p.quantite });
   });
   const parSignature = new Map();
   g.plan.barres.forEach(b => {
-    b.coupes = b.pieces.map(longueur => {
-      const f = file.get(longueur);
-      const repere = f[0].repere;
+    b.pieces.forEach(c => {
+      const f = file.get(c.cle);
+      c.repere = f[0].repere;
       if (!--f[0].n) f.shift();
-      return { longueur, repere };
     });
     b.infos = b.id ? g.barres.find(x => x.id === b.id) : null;
-    const sig = b.id || JSON.stringify([b.longueur, b.coupes]);
+    const sig = b.id || JSON.stringify([b.longueur, b.pieces]);
     if (parSignature.has(sig)) parSignature.get(sig).nombre++;
     else parSignature.set(sig, { ...b, nombre: 1 });
   });
   g.barresAffichees = [...parSignature.values()];
 }
 
+function _debTexteAngles({ angleG, angleD, forme }) {
+  if (!angleG && !angleD) return '';
+  return ` · ${_debDegres(angleG)} / ${_debDegres(angleD)}${angleG && angleD ? (forme === 'parallele' ? ' parallèles' : ' opposés') : ''}`;
+}
+
+/** Dessin d'une barre à l'échelle en longueur : biais, lame, purges et reste. */
+function _debHtmlTrait(b) {
+  const pc = x => (x / b.longueur * 100).toFixed(3);
+  const formes = b.pieces.map(c => `<polygon points="${c.bas[0]},100 ${c.bas[1]},100 ${c.haut[1]},0 ${c.haut[0]},0"/>`).join('');
+  const texte = (de, a, valeur, classe = '') => (a - de) / b.longueur > 0.09
+    ? `<span class="${classe}" style="left:${pc((de + a) / 2)}%">${_debMm(valeur)}</span>` : '';
+  return `<div class="deb-trait"><svg viewBox="0 0 ${b.longueur} 100" preserveAspectRatio="none" aria-hidden="true">${
+    b.garde ? `<rect x="${b.longueur - b.reste}" y="0" width="${b.reste}" height="100"/>` : ''}${formes}</svg>${
+    b.pieces.map(c => texte((c.bas[0] + c.haut[0]) / 2, (c.bas[1] + c.haut[1]) / 2, c.longueur)).join('')}${
+    b.garde ? texte(b.longueur - b.reste, b.longueur, b.reste, 'chute') : ''}</div>`;
+}
+
 function _debHtmlBarre(b) {
-  const pct = l => (l / b.longueur * 100).toFixed(3);
   const detail = [];
-  b.coupes.forEach(c => {
+  b.pieces.forEach(c => {
     const d = detail.at(-1);
-    if (d && d.longueur === c.longueur && d.repere === c.repere) d.n++;
+    if (d && d.cle === c.cle && d.repere === c.repere) d.n++;
     else detail.push({ ...c, n: 1 });
   });
   const lieu = b.infos ? [b.infos.classe_acier || 'nuance non renseignée', b.infos.lieu_stockage].filter(Boolean).join(' · ') : '';
   return `<div class="deb-barre ${b.id ? '' : 'deb-achat'}">
     <div class="deb-barre-titre">
-      <span><strong>${b.id ? _debEsc(b.id) : `À commander${b.nombre > 1 ? ` × ${b.nombre}` : ''}`}</strong> · barre de ${_debMm(b.longueur)} mm${lieu ? ` · ${_debEsc(lieu)}` : ''}</span>
-      <span>${b.reste ? `${b.garde ? 'Chute à garder' : 'Perte'} : ${_debMm(b.reste)} mm` : 'Sans reste'}</span>
+      <span><strong>${b.id ? _debEsc(b.id) : `À commander${b.nombre > 1 ? ` × ${b.nombre}` : ''}`}</strong> · barre de ${_debMm(b.longueur)} mm${lieu ? ` · ${_debEsc(lieu)}` : ''}${b.purge ? ` · purge ${_debMm(b.purge)} mm par bout` : ''}</span>
+      <span>${b.reste >= 1 ? `${b.garde ? 'Chute à garder' : 'Perte au bout'} : ${_debMm(b.reste)} mm` : 'Sans reste'}</span>
     </div>
-    <div class="deb-trait">${b.coupes.map(c => `<span style="width:${pct(c.longueur)}%">${c.longueur / b.longueur > 0.09 ? _debMm(c.longueur) : ''}</span>`).join('')}${
-      b.reste ? `<span class="${b.garde ? 'chute' : 'perte'}" style="flex:1">${b.garde && b.reste / b.longueur > 0.12 ? _debMm(b.reste) : ''}</span>` : ''}</div>
-    <div class="deb-detail">${detail.map(d => `${d.n} × <strong>${_debMm(d.longueur)}</strong>${d.repere ? ` (${_debEsc(d.repere)})` : ''}`).join(' &nbsp;+&nbsp; ')}</div>
+    ${_debHtmlTrait(b)}
+    <div class="deb-detail">${detail.map(d => `${d.n} × <strong>${_debMm(d.longueur)}</strong>${_debTexteAngles(d)}${d.repere ? ` (${_debEsc(d.repere)})` : ''}`).join(' &nbsp;+&nbsp; ')}</div>
   </div>`;
 }
 
@@ -338,17 +396,17 @@ function _debHtmlGroupe(g) {
   const achats = new Map();
   p.barres.filter(b => !b.id).forEach(b => achats.set(b.longueur, (achats.get(b.longueur) || 0) + 1));
   const commande = [...achats].map(([l, n]) => `${n} × ${_debMm(l)} mm`).join(' + ');
-  const perte = entame ? (p.perte + p.sciure) / entame * 100 : 0;
+  const perte = entame ? p.perte / entame * 100 : 0;
   return `
     <h3>${_debEsc(g.profil)} ${_debEsc(g.nuance)}</h3>
     <div class="deb-kpi">
       <span><strong>${nb}</strong>pièce${nb > 1 ? 's' : ''}${g.ml ? ` · ${_debKg(p.utile / 1000 * g.ml)}` : ''}</span>
       <span><strong>${p.barres.filter(b => b.id).length}</strong>barre(s) du stock</span>
       <span><strong>${commande || 'Rien'}</strong>à commander${commande && g.ml ? ` · ${_debKg(p.achete / 1000 * g.ml)}` : ''}</span>
-      <span><strong>${perte.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %</strong>de perte</span>
+      <span><strong>${perte.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %</strong>de perte (lame, purges, restes)</span>
       <span><strong>${_debMm(p.chutes)} mm</strong>de chutes à garder</span>
     </div>
-    ${p.nonPlacees.length ? `<div class="deb-manque">Impossible à couper : ${p.nonPlacees.map(x => `${x.quantite} × ${_debMm(x.longueur)} mm`).join(', ')}. Aucune barre disponible assez longue.</div>` : ''}
+    ${p.nonPlacees.length ? `<div class="deb-manque">Impossible à couper : ${p.nonPlacees.map(x => `${x.quantite} × ${_debMm(x.longueur)} mm${_debTexteAngles(x)}`).join(', ')}. Aucune barre assez longue, purges comprises.</div>` : ''}
     ${g.barresAffichees.map(_debHtmlBarre).join('')}`;
 }
 
@@ -371,7 +429,8 @@ function _debImprimer() {
   </style></head><body>
     <header><img src="${new URL('../assets/Logo_LBF.png', window.location.href).href}" alt="Le Bras Frères">
       <div><h1>Fiche de débit</h1>${chantier.value ? _debEsc(chantier.textContent) : ''}</div>
-      <div style="text-align:right">${new Date().toLocaleDateString('fr-FR')}<br>Lame ${_debEsc(String(Number(_debEl('lame').value) || 0).replace('.', ','))} mm</div></header>
+      <div style="text-align:right">${new Date().toLocaleDateString('fr-FR')}<br>Lame ${_debEsc(String(Number(_debEl('lame').value) || 0).replace('.', ','))} mm${_debAngles() && _debPlans().length ? `<br>Coupe : ${_debEsc(_debEl('plan').selectedOptions[0].textContent)}` : ''}</div></header>
+    ${Debit.resultat.pieces.some(p => p.angleG || p.angleD) ? '<p>Longueurs hors tout, de pointe à pointe. 0° = coupe droite. Respecter l\'ordre et le sens du dessin.</p>' : ''}
     ${_debHtmlGroupe(Debit.resultat)}
     <script>window.onload = () => window.print();<\/script></body></html>`);
   w.document.close();
