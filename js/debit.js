@@ -36,7 +36,7 @@ async function debitInit() {
   _debEl('chute').value    = b.chute ?? 500;
   _debEl('commerce').value = b.commerce ?? '6000, 12000';
   _debEl('purge').value    = b.purgeBout ?? 30;
-  _debEl('purge-stock').checked = b.purgeStock ?? true;
+  _debEl('purge-stock').checked = b.purgerStock ?? false;
   _debEl('angles').checked = b.angles ?? false;
   Debit.plan = b.plan || 0;
   document.querySelector(`[name="deb-source"][value="${b.source === 'commande' ? 'commande' : 'stock'}"]`).checked = true;
@@ -77,7 +77,7 @@ function _debSauver() {
     localStorage.setItem(DEBIT_CLE, JSON.stringify({
       serie: Debit.serie, profil: Debit.profil, nuance: Debit.nuance, lignes: Debit.lignes, source: _debSource(),
       lame: _debEl('lame').value, chute: _debEl('chute').value, commerce: _debEl('commerce').value,
-      purgeBout: _debEl('purge').value, purgeStock: _debEl('purge-stock').checked, angles: _debAngles(), plan: Number(_debEl('plan').value) || 0, chantier: _debEl('chantier').value,
+      purgeBout: _debEl('purge').value, purgerStock: _debEl('purge-stock').checked, angles: _debAngles(), plan: Number(_debEl('plan').value) || 0, chantier: _debEl('chantier').value,
     }));
   } catch {}
 }
