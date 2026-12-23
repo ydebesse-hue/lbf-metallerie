@@ -10,9 +10,12 @@
   const TABLE = 'cellpadding="0" cellspacing="0" border="0" width="600"';
   const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br>');
 
+  /** Sans logo (mail copié-collé), le nom de l'entreprise s'écrit en texte, comme dans la macro. */
   function bandeau(libelle, logo) {
-    return `<table ${TABLE}><tr><td width="150" style="width:150px;padding:0 12px 0 0;vertical-align:middle"><img src="${logo}" height="30" alt="Le Bras Frères"></td>`
-      + `<td width="210" style="width:210px;border-left:1px solid #d5d7de;padding:0 12px;vertical-align:middle;${POLICE}font-size:11pt;font-weight:bold;color:${NAVY};letter-spacing:1px">ATELIER${SP}MÉTALLERIE</td>`
+    const titre = `vertical-align:middle;${POLICE}font-size:11pt;font-weight:bold;color:${NAVY};letter-spacing:1px`;
+    return `<table ${TABLE}><tr>${logo
+      ? `<td width="150" style="width:150px;padding:0 12px 0 0;vertical-align:middle"><img src="${logo}" height="30" alt="Le Bras Frères"></td><td width="210" style="width:210px;border-left:1px solid #d5d7de;padding:0 12px;${titre}">ATELIER${SP}MÉTALLERIE</td>`
+      : `<td width="360" style="width:360px;padding:0 12px 0 0;${titre}"><span style="color:#eb212e">LE${SP}BRAS${SP}FRÈRES</span>${SP}·${SP}ATELIER${SP}MÉTALLERIE</td>`}`
       + `<td bgcolor="${NAVY}" style="background:${NAVY};color:#ffffff;${POLICE}font-size:10pt;font-weight:bold;letter-spacing:1px;padding:5px 12px;vertical-align:middle;mso-line-height-rule:exactly;line-height:16px">${esc(libelle.toUpperCase()).replace(/ /g, SP)}</td>`
       + `<td style="font-size:1px">${SP}</td></tr><tr><td colspan="4" style="font-size:6px;line-height:6px">${SP}</td></tr></table>`
       + `<table ${TABLE}><tr><td style="border-top:3px solid #eb212e;font-size:1px;line-height:1px">${SP}</td></tr></table>`;

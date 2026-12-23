@@ -303,7 +303,7 @@ function _tolMajMail() {
 function _tolRendreEnvoi() {
   const z = _tolEl('envoi');
   z.hidden = !Toles.envoi;
-  z.innerHTML = Toles.envoi ? `<p>${Toles.envoi}</p><div class="deb-actions"><button type="button" class="btn btn-vert" data-tol="envoye">Le mail est envoyé</button><button type="button" class="btn btn-gris" data-tol="pas-envoye">Pas encore</button><button type="button" class="btn btn-gris" data-tol="texte">Ouvrir en texte simple</button></div>` : '';
+  z.innerHTML = Toles.envoi ? `<p>${Toles.envoi}</p><div class="deb-actions"><button type="button" class="btn btn-vert" data-tol="envoye">Le mail est envoyé</button><button type="button" class="btn btn-gris" data-tol="pas-envoye">Pas encore</button></div><p class="tol-secours">Pas de tableau en couleurs dans le mail ? <button type="button" class="btn btn-gris" data-tol="copier-mail">Copier le mail mis en forme</button> puis collez-le dans le message à la place du texte. <button type="button" class="deb-lien" data-tol="texte">Ouvrir en texte simple</button></p>` : '';
 }
 
 async function _tolLogo() {
@@ -322,7 +322,7 @@ async function _tolEnvoyer() {
   if (f?.demandee_le && !confirm(`Cette commande a déjà été demandée le ${new Date(f.demandee_le).toLocaleDateString('fr-FR')}. Préparer un nouveau mail ?`)) return;
   _tolMessage('');
   if (window.matchMedia('(pointer:coarse) and (hover:none)').matches) {
-    Toles.envoi = 'Votre messagerie s\'ouvre avec le mail en texte simple. Une fois envoyé, confirmez-le ici.';
+    Toles.envoi = 'Votre messagerie s\'ouvre avec le mail en texte simple : un téléphone ne permet pas mieux par ce moyen. Une fois envoyé, confirmez-le ici.';
     _tolMailto();
   } else {
     const m = _tolMail();
@@ -339,9 +339,10 @@ async function _tolEnvoyer() {
   _tolRendreEnvoi();
 }
 
-async function _tolCopier(btn) {
-  const m = _tolMail(), html = CommandeMail.tableau(m.colonnes, m.lignes);
-  const texte = [m.colonnes.map(c => c.titre), ...m.lignes].map(l => l.join('\t')).join('\n');
+/** Copie le tableau seul, ou le mail entier, avec sa mise en forme. */
+async function _tolCopier(btn, mailEntier = false) {
+  const m = _tolMail(), html = mailEntier ? CommandeMail.html(m, '') : CommandeMail.tableau(m.colonnes, m.lignes);
+  const texte = mailEntier ? CommandeMail.texte(m) : [m.colonnes.map(c => c.titre), ...m.lignes].map(l => l.join('\t')).join('\n');
   const dire = t => { const avant = btn.textContent; btn.textContent = t; setTimeout(() => { btn.textContent = avant; }, 2000); };
   try {
     if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([texte], { type: 'text/plain' }) })]);
@@ -465,6 +466,7 @@ function _tolAttacher() {
       case 'envoyer':    b.disabled = true; await _tolEnvoyer(); b.disabled = false; break;
       case 'texte':      _tolMailto(); break;
       case 'copier':     _tolCopier(b); break;
+      case 'copier-mail': _tolCopier(b, true); break;
       case 'imprimer':   _tolImprimer(); break;
       case 'pas-envoye': Toles.envoi = ''; _tolRendreEnvoi(); break;
       case 'envoye':
