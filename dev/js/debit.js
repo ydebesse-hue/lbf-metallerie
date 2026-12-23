@@ -8,7 +8,7 @@
 'use strict';
 
 const Debit = {
-  pret: false,
+  init: null,         // promesse de l'initialisation
   id: null, nom: '', etat: 'simulation', fiche: null, modifie: false,   // fiche : ligne de la base, si enregistré
   sections: [],       // { serie, profil, nuance, lignes, choix, plan, angles, mode }
   actif: 0,
@@ -55,10 +55,29 @@ const _debRemplie    = s => !!s.profil || s.lignes.some(l => l.longueur);
 const _debPlans = s => CalculsDebit.plansDeCoupe(_debSection(s.profil) || {});
 const _debPlan  = s => _debPlans(s)[s.plan] || _debPlans(s)[0] || { hauteur: 0, symetrie: 'aucune' };
 
-async function debitInit() {
-  if (Debit.pret) return;
-  Debit.pret = true;
+function debitInit() {
+  return Debit.init ??= _debInit();
+}
 
+/** Ouvre l'outil avec ce profil : sa section si elle existe, sinon la section vide affichée, sinon une nouvelle. */
+async function debitAvecProfil(nom) {
+  await debitInit();
+  const ref = _debSection(nom);
+  if (!ref) return;
+  if (Debit.etat !== 'simulation') _debNouveau();
+  let i = Debit.sections.findIndex(s => s.profil === ref.desig);
+  if (i < 0) {
+    const s = _debSectionVide({ serie: ref.serie, profil: ref.desig });
+    i = Debit.sections.findIndex(x => !_debRemplie(x));
+    if (i >= 0) Debit.sections[i] = s; else i = Debit.sections.push(s) - 1;
+    _debPerime([]);
+  }
+  Debit.actif = i;
+  _debRendreSection();
+  _debEl('onglets').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function _debInit() {
   let b = null;
   try { b = JSON.parse(localStorage.getItem(DEBIT_CLE)); } catch {}
   const demande = new URLSearchParams(window.location.search).get('debit');
