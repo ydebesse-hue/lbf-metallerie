@@ -3,7 +3,8 @@
 .entete { position:sticky; top:0; z-index:100; display:flex; align-items:center; gap:18px; height:56px; padding:0 20px; background:rgb(30,30,35); border-bottom:3px solid rgb(210,35,42); color:#fff; font-family:Tahoma,Geneva,sans-serif; }
 .entete svg, .nav-bas svg { width:24px; height:24px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .entete-logo { height:38px; display:block; }
-.entete-titre { display:none; }
+.entete-titre { font:18px Impact,Haettenschweiler,sans-serif; letter-spacing:2px; text-transform:uppercase; white-space:nowrap; }
+.entete-titre span { color:rgb(210,35,42); }
 .nav-haut { display:flex; gap:4px; flex:1; }
 .nav-haut a { position:relative; display:flex; align-items:center; min-height:38px; padding:0 16px; border-radius:6px; color:#ddd; font-size:15px; font-weight:bold; text-decoration:none; }
 .nav-haut a:hover { background:#3a3a42; }
@@ -28,8 +29,9 @@
   :root { --nav-bas:calc(58px + env(safe-area-inset-bottom, 0px)); }
   body { padding-bottom:var(--nav-bas); }
   .entete { height:50px; gap:12px; padding:0 max(12px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px)); }
-  .entete-logo, .nav-haut { display:none; }
-  .entete-titre { display:block; flex:1; min-width:0; font-size:18px; font-weight:bold; }
+  .nav-haut { display:none; }
+  .entete-logo { height:30px; }
+  .entete-titre { flex:1; min-width:0; font-size:15px; letter-spacing:1px; text-align:center; }
   .entete-profil > button { min-height:40px; padding:0 8px; }
   .entete-profil > button span { display:none; }
   .nav-bas { position:fixed; left:0; right:0; bottom:0; z-index:95; display:flex; height:var(--nav-bas); padding-bottom:env(safe-area-inset-bottom, 0px); background:#fff; border-top:1px solid #ccc; font-family:Tahoma,Geneva,sans-serif; }
@@ -37,4 +39,6 @@
   .nav-bas a[aria-current] { color:rgb(210,35,42); font-weight:bold; }
   .nav-bas .nav-nb { position:absolute; top:4px; left:calc(50% + 6px); margin:0; }
 }
+@media (max-width:950px) { .entete-profil > button span { display:none; } .nav-haut a { padding:0 11px; } }
+@media (max-width:375px) { .entete-logo { height:24px; } .entete-titre { font-size:13px; letter-spacing:0; } }
 @media print { .entete, .nav-bas { display:none; } }
