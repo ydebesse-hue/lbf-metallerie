@@ -310,9 +310,7 @@ const Stock = (() => {
     _estVisiteurAnonyme = session?.anonyme === true;
     if (!_estVisiteurAnonyme) return;
 
-    ['accueil', 'synthese', 'plan'].forEach(onglet => {
-      document.querySelector(`.sous-onglet[data-onglet="${onglet}"]`)?.style.setProperty('display', 'none');
-    });
+    document.querySelector('.sous-onglet[data-onglet="plan"]')?.style.setProperty('display', 'none');
     document.getElementById('stock-alerte-mes-demandes')?.style.setProperty('display', 'none');
   }
 
@@ -414,7 +412,9 @@ const Stock = (() => {
     _initialiserModales();
     _initStickyTop();
 
-    _basculerOnglet(_estVisiteurAnonyme ? 'profils' : 'accueil');
+    const demande = window.location.hash.slice(1);
+    if (demande) history.replaceState(null, '', window.location.pathname + window.location.search);
+    _naviguer(demande || 'accueil');
     _ouvrirZoneScannee();
     _ouvrirProfilDemande();
 
@@ -678,6 +678,103 @@ const Stock = (() => {
   }
 
   /** Lien depuis la bibliothèque : ?type=IPE&desig=160 (plusieurs désignations possibles). */
+  /* ── Menu commun (js/navigation.js) ──────────────────────────────── */
+
+  const _entree = onglet => ({ accueil: 'accueil', synthese: 'suivi' })[onglet] || 'stock';
+
+  function _naviguer(entree) {
+    if (entree === 'admin' && Auth.hasRight('can_validate')) return _activerSectionAdmin();
+    _activerSectionStock();
+    if (_estVisiteurAnonyme || entree === 'stock') return _basculerOnglet(_ongletStock);
+    _basculerOnglet(entree === 'suivi' ? 'synthese' : 'accueil');
+    if (entree === 'mes-demandes') _ouvrirMesDemandes();
+  }
+
+  function _attacherMenu() {
+    document.addEventListener('click', e => {
+      const a = e.target.closest('[data-nav]');
+      if (!a || a.dataset.nav === 'preparer' || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      _naviguer(a.dataset.nav);
+    });
+
+    const plus = document.querySelector('.plus-bouton');
+    const menu = document.getElementById('plus-menu');
+    document.addEventListener('click', e => {
+      const ouvrir = e.target.closest('.plus-bouton') && !menu.classList.contains('ouvert');
+      menu.classList.toggle('ouvert', !!ouvrir);
+      plus.setAttribute('aria-expanded', !!ouvrir);
+    });
+    menu.querySelectorAll('[data-relais]').forEach(b => b.addEventListener('click', () =>
+      document.getElementById(`btn-${b.dataset.relais}-${_onglet}`)?.click()));
+
+    document.querySelectorAll('.btn-filtrer').forEach(b => b.addEventListener('click', () => {
+      _filtresOuverts = !_filtresOuverts;
+      _filtrer();
+      document.querySelector('.zone-tableau').scrollTop = 0;
+    }));
+    _telephone.addEventListener('change', () => { if (['profils', 'toles'].includes(_onglet)) _filtrer(); });
+  }
+
+  /* ── Stock en fiches sur téléphone ───────────────────────────────── */
+
+  const _telephone = window.matchMedia('(max-width: 768px)');
+  let _filtresOuverts = false;
+  let _ongletStock = 'profils';   // dernier onglet ouvert dans « Stock »
+
+  const _FILTRES_FICHES = {
+    profils: [['type', 'Type'], ['desig', 'Désignation'], ['classe', 'Nuance'], ['lieu', 'Emplacement'], ['chantier', 'Chantier'], ['dispo', 'Statut']],
+    toles:   [['type', 'Type'], ['epaisseur', 'Épaisseur'], ['classe', 'Nuance'], ['lieu', 'Emplacement'], ['chantier', 'Chantier d\'origine'], ['dispo', 'Statut']],
+  };
+  const _TRIS_FICHES = {
+    profils: [['designation', 'Désignation'], ['longueur', 'Longueur'], ['lieu', 'Emplacement'], ['date', 'Date']],
+    toles:   [['epaisseur', 'Épaisseur'], ['dimensions', 'Dimensions'], ['quantite', 'Quantité'], ['lieu', 'Emplacement'], ['date', 'Date']],
+  };
+
+  const _filtresOnglet = () => _onglet === 'profils' ? _filtresP : _filtresT;
+
+  function _htmlFiltresFiches() {
+    const prefixe = _onglet === 'profils' ? 'p' : 't';
+    const boutons = _FILTRES_FICHES[_onglet].map(([cle, nom]) => {
+      const choix = _filtresOnglet()[cle];
+      const libelles = choix.size ? _optionsFiltre(`${prefixe}-${cle}`).filter(o => choix.has(o.value)).map(o => o.label) : [];
+      return `<div>${nom}<button type="button" class="th-filtre-btn${choix.size ? ' th-filtre-actif' : ''}" data-filtre="${prefixe}-${cle}" aria-label="${nom}">${choix.size ? _e(libelles.join(', ')) : 'Tous'}</button></div>`;
+    }).join('');
+    const tris = _TRIS_FICHES[_onglet].flatMap(([col, nom]) => [['asc', '↑'], ['desc', '↓']].map(([ordre, fl]) =>
+      `<option value="${col}|${ordre}"${_tri.col === col && _tri.ordre === ordre ? ' selected' : ''}>${nom} ${fl}</option>`)).join('');
+    return `<div class="fiches-filtres">${boutons}
+      <label style="grid-column:1/-1">Trier par<select data-tri-fiches><option value="">Ordre habituel</option>${tris}</select></label>
+      <button type="button" data-effacer-filtres>Effacer les filtres</button></div>`;
+  }
+
+  function _fiche(b) {
+    const profil = b.categorie === 'profil';
+    const statut = _statutAffiche(b);
+    const etat = { ajout_en_attente: 'Ajout à valider', attribution_demandee: 'Attribution demandée',
+      affecte: b.chantier_affectation ? `Affecté : ${_labelChantier(b.chantier_affectation)}` : 'Affecté' }[statut];
+    const modif = Auth.hasRight('can_edit');
+    const choisie = modif && _selectionIds.has(b.id);
+    const details = [b.id, b.is_chute ? 'chute' : '', profil ? '' : `${b.largeur_mm}×${b.longueur_mm}`, b.classe_acier, b.lieu_stockage].filter(Boolean);
+    return `<div class="fiche${statut === 'ajout_en_attente' ? ' ligne-attente' : ''}${choisie ? ' ligne-selectee' : ''}">
+      ${modif ? `<label><input type="checkbox" class="chk-barre" data-id="${_e(b.id)}" aria-label="Sélectionner ${_e(b.id)}"${choisie ? ' checked' : ''}></label>` : ''}
+      <button type="button" data-fiche="${_e(b.id)}">
+        <strong>${_e(profil ? _libelleElement(b) : `${b.epaisseur_mm} mm ${_LABEL_TYPE_TOLE[b.type_tole] || b.type_tole || ''}`)}</strong>
+        <em>${profil ? `${(b.longueur_m || 0).toFixed(2).replace('.', ',')} m` : `${b.quantite} pièce${b.quantite > 1 ? 's' : ''}`}</em>
+        <small>${_e(details.join(' · '))}</small>${etat ? `<span class="etat">${_e(etat)}</span>` : ''}
+      </button></div>`;
+  }
+
+  function _htmlFiches(data) {
+    const nb = Object.values(_filtresOnglet()).filter(s => s.size).length;
+    document.querySelectorAll('.btn-filtrer').forEach(b => {
+      b.textContent = nb ? `Filtrer (${nb})` : 'Filtrer';
+      b.classList.toggle('actif', _filtresOuverts || nb > 0);
+      b.setAttribute('aria-expanded', _filtresOuverts);
+    });
+    return `<div class="fiches">${_filtresOuverts ? _htmlFiltresFiches() : ''}${data.map(_fiche).join('')
+      || `<p class="fiches-vide">${_onglet === 'profils' ? 'Aucun profilé ne correspond.' : 'Aucune tôle ne correspond.'}</p>`}</div>`;
+  }
+
   function _ouvrirProfilDemande() {
     const p = new URLSearchParams(window.location.search);
     if (!p.get('type')) return;
@@ -1003,12 +1100,24 @@ const Stock = (() => {
     if (!zone) return;
 
     let html;
-    if (_onglet === 'profils')            html = _htmlProfils(data);
+    if (_telephone.matches && _onglet !== 'archivees') html = _htmlFiches(data);
+    else if (_onglet === 'profils')       html = _htmlProfils(data);
     else if (_onglet === 'toles')         html = _htmlToles(data);
     else if (_archivesTab === 'profils')  html = _htmlArchiveesProfils(data);
     else                                  html = _htmlArchiveesToles(data);
 
     zone.innerHTML = html;
+
+    zone.querySelector('[data-tri-fiches]')?.addEventListener('change', e => {
+      const [col, ordre] = e.target.value.split('|');
+      _tri = { col: col || null, ordre: ordre || 'asc' };
+      _filtrer();
+    });
+    zone.querySelector('[data-effacer-filtres]')?.addEventListener('click', () => {
+      _tri = { col: null, ordre: 'asc' };
+      _resetFiltres(_onglet);
+      _filtrer();
+    });
 
     zone.querySelectorAll('thead th[data-col]').forEach(th => {
       th.addEventListener('click', e => {
@@ -3210,9 +3319,18 @@ ${hasT ? `
     _majBadgeAttente();
     if (!['profils', 'toles'].includes(onglet)) _filtreZone = null;
 
-    document.querySelectorAll('.sous-onglet').forEach(b => {
+    document.querySelectorAll('#section-stock .sous-onglet').forEach(b => {
       b.classList.toggle('actif', b.dataset.onglet === onglet);
     });
+    const entree = _entree(onglet);
+    document.body.dataset.entree = entree;
+    if (['profils', 'toles', 'consommables'].includes(onglet)) _ongletStock = onglet;
+    Navigation.activer(entree);
+    const plus = document.querySelector('.plus-bouton');
+    plus.textContent = { plan: 'Plan', archivees: 'Archives' }[onglet] || 'Plus';
+    plus.classList.toggle('actif', plus.textContent !== 'Plus');
+    document.querySelectorAll('[data-relais]').forEach(b => { b.hidden = !document.getElementById(`btn-${b.dataset.relais}-${onglet}`); });
+    if (precedent !== onglet) { _filtresOuverts = false; document.querySelector('.zone-tableau').scrollTop = 0; }
 
     const tpro = document.getElementById('toolbar-profils');
     const ttol = document.getElementById('toolbar-toles');
@@ -3477,6 +3595,7 @@ ${hasT ? `
         const span = z.querySelector('.alerte-nb-demandes');
         if (span) span.textContent = nb;
       }
+      Navigation.compter(Auth.hasRight('can_validate') ? nb : _mesDemandesActives().length);
     }
     _majBanniereMesDemandes();
   }
@@ -3779,7 +3898,8 @@ ${hasT ? `
 
   function _attacherEvenements() {
     // Onglets
-    document.querySelectorAll('.sous-onglet').forEach(b => {
+    _attacherMenu();
+    document.querySelectorAll('#section-stock .sous-onglet').forEach(b => {
       b.addEventListener('click', () => _basculerOnglet(b.dataset.onglet));
     });
 
@@ -4019,6 +4139,9 @@ ${hasT ? `
         const chipLieu = e.target.closest('.chip-lieu-btn');
         if (chipLieu) { e.stopPropagation(); _ouvrirCarte(chipLieu.dataset.lieu); return; }
 
+        const fiche = e.target.closest('[data-fiche]')?.dataset.fiche;
+        if (fiche) return _onglet === 'toles' ? ouvrirDetailTole(fiche) : ouvrirDetailProfil(fiche);
+
         if (e.target.closest('button')) return;
         const tdEd = e.target.closest('td.cell-editable');
         if (tdEd) {
@@ -4190,7 +4313,7 @@ ${hasT ? `
           const id = e.target.dataset.id;
           if (e.target.checked) _selectionIds.add(id);
           else _selectionIds.delete(id);
-          const tr = e.target.closest('tr');
+          const tr = e.target.closest('tr, .fiche');
           if (tr) tr.classList.toggle('ligne-selectee', e.target.checked);
           _majBarreSelection();
           return;
@@ -4255,7 +4378,7 @@ ${hasT ? `
       // Décocher toutes les cases sans refiltrer tout le tableau
       document.querySelectorAll('.chk-barre').forEach(cb => {
         cb.checked = false;
-        const tr = cb.closest('tr');
+        const tr = cb.closest('tr, .fiche');
         if (tr) tr.classList.remove('ligne-selectee');
       });
       ['chk-select-all-profils', 'chk-select-all-toles'].forEach(id => {
@@ -4279,9 +4402,9 @@ ${hasT ? `
     const h = el => (el ? el.getBoundingClientRect().height : 0);
     const navTop = h(document.querySelector('header'));
     const tabsTop = navTop
-      + h(document.querySelector('.nav-principale'))
       + h(document.getElementById('stock-alerte-attente'))
-      + h(document.getElementById('stock-alerte-demandes'));
+      + h(document.getElementById('stock-alerte-demandes'))
+      + h(document.getElementById('stock-alerte-mes-demandes'));
     const toolbarTop = tabsTop + h(document.querySelector('#section-stock .sous-onglets'));
     const activeToolbar = [...document.querySelectorAll('.toolbar')].find(el => el.offsetHeight > 0);
     const theadTop = toolbarTop + (activeToolbar ? activeToolbar.offsetHeight : 0);
@@ -4298,9 +4421,9 @@ ${hasT ? `
     const obs = new ResizeObserver(() => requestAnimationFrame(_ajusterStickyTop));
     [
       document.querySelector('header'),
-      document.querySelector('.nav-principale'),
       document.getElementById('stock-alerte-attente'),
       document.getElementById('stock-alerte-demandes'),
+      document.getElementById('stock-alerte-mes-demandes'),
       document.querySelector('#section-stock .sous-onglets'),
       ...document.querySelectorAll('.toolbar'),
     ].filter(Boolean).forEach(el => obs.observe(el));
@@ -11015,9 +11138,7 @@ ${hasT ? `
     document.getElementById('section-stock')?.style.setProperty('display', 'none');
     document.getElementById('section-admin')?.style.setProperty('display', 'block');
 
-    // Activer nav-admin
-    document.querySelectorAll('.nav-item').forEach(a => a.classList.remove('actif'));
-    document.getElementById('nav-admin')?.classList.add('actif');
+    Navigation.activer('admin');
 
     // Activer sous-onglet admin
     _activerOngletAdmin(onglet);
@@ -11028,8 +11149,7 @@ ${hasT ? `
     document.getElementById('section-stock')?.style.setProperty('display', 'block');
     document.getElementById('section-admin')?.style.setProperty('display', 'none');
 
-    document.querySelectorAll('.nav-item').forEach(a => a.classList.remove('actif'));
-    document.querySelector('.nav-item[href="stock.html"]')?.classList.add('actif');
+    Navigation.activer(_entree(_onglet));
   }
 
   function _activerOngletAdmin(onglet) {
@@ -11276,20 +11396,6 @@ ${hasT ? `
   }
 
   function _attacherNavAdmin() {
-    const navAdmin = document.getElementById('nav-admin');
-    if (navAdmin) {
-      navAdmin.addEventListener('click', e => {
-        e.preventDefault();
-        _activerSectionAdmin();
-      });
-    }
-    const navStock = document.querySelector('.nav-item[href="stock.html"]');
-    if (navStock) {
-      navStock.addEventListener('click', e => {
-        e.preventDefault();
-        _activerSectionStock();
-      });
-    }
     document.querySelectorAll('#section-admin .sous-onglet').forEach(btn => {
       btn.addEventListener('click', () => _activerOngletAdmin(btn.dataset.adminOnglet));
     });
