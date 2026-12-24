@@ -19,7 +19,6 @@ const Navigation = (() => {
     ['preparer', 'Préparer', 'bibliotheque.html'],
     ['suivi',    'Suivi',    'stock.html#suivi'],
   ];
-  const TITRES = { ...Object.fromEntries(ENTREES), admin: 'Administration' };
   const CONTACT = 'mailto:yoann-debesse@lebrasfreres.fr?subject=Stock%20M%C3%A9tallerie%20%E2%80%94%20Demande';
 
   const svg = nom => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[nom]}</svg>`;
@@ -30,7 +29,7 @@ const Navigation = (() => {
     document.getElementById('navigation').outerHTML = `
       <header class="entete">
         <img class="entete-logo" src="../assets/Logo_LBF2.png" alt="Le Bras Frères">
-        <div class="entete-titre"></div>
+        <div class="entete-titre">Stock <span>Métallerie</span></div>
         <nav class="nav-haut" aria-label="Menu">${ENTREES.map(e => lien(e)).join('')}</nav>
         <div class="entete-profil">
           <button type="button" aria-expanded="false" aria-controls="entete-menu" aria-label="Mon compte">${svg('profil')}<span></span></button>
@@ -58,14 +57,13 @@ const Navigation = (() => {
     });
   }
 
-  /** Souligne l'entrée courante et donne son nom à l'en-tête du téléphone. */
+  /** Souligne l'entrée courante. */
   function activer(cle) {
     document.querySelectorAll('[data-nav]').forEach(a => {
       if (a.dataset.nav === cle) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
     document.querySelector('.entete-profil > button').classList.toggle('actif', cle === 'admin');
-    document.querySelector('.entete-titre').textContent = TITRES[cle] || '';
   }
 
   /** Nombre d'éléments à traiter, affiché sur « Accueil ». */
