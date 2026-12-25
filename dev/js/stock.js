@@ -604,6 +604,7 @@ const Stock = (() => {
     if (!_data) return;
     if (_onglet === 'accueil')  { _rendreAccueil(); return; }
     if (_onglet === 'synthese') { _rendreSynthese(); return; }
+    if (_onglet === 'consommables' || _onglet === 'plan') { _majBarreTel(); return; }
 
     // Récupérer le profil courant pour masquer les éléments refusés
     const session = window.Auth ? window.Auth.getSession() : null;
@@ -650,6 +651,7 @@ const Stock = (() => {
     }
 
     _rendrTableau(resultats);
+    _majBarreTel();
     _majCompteur(resultats.length, source.length);
     _majAlerteSeuil();
 
@@ -708,12 +710,9 @@ const Stock = (() => {
     menu.querySelectorAll('[data-relais]').forEach(b => b.addEventListener('click', () =>
       document.getElementById(`btn-${b.dataset.relais}-${_onglet}`)?.click()));
 
-    document.querySelectorAll('.btn-filtrer').forEach(b => b.addEventListener('click', () => {
-      _filtresOuverts = !_filtresOuverts;
-      _filtrer();
-      document.querySelector('.zone-tableau').scrollTop = 0;
-    }));
-    _telephone.addEventListener('change', () => { if (['profils', 'toles'].includes(_onglet)) _filtrer(); });
+    document.querySelector('[data-filtrer]').addEventListener('click', () => { _filtresOuverts = !_filtresOuverts; _rafraichirStock(); });
+    _attacherBarreTel();
+    _telephone.addEventListener('change', () => { if (_TYPES_ONGLET[_onglet]) _rafraichirStock(); });
   }
 
   /* ── Stock en fiches sur téléphone ───────────────────────────────── */
@@ -747,33 +746,193 @@ const Stock = (() => {
       <button type="button" data-effacer-filtres>Effacer les filtres</button></div>`;
   }
 
-  function _fiche(b) {
+  const _TYPES_ONGLET = { profils: 'profil', toles: 'tole', consommables: 'consommable' };
+  const _champTexte = () => document.getElementById({ profils: 'p-recherche', toles: 't-recherche', consommables: 'conso-recherche' }[_onglet]);
+  const _texteStock = () => (_champTexte()?.value || '').trim();
+
+  /** Barre de recherche et filtres rapides du stock sur téléphone. */
+  function _majBarreTel() {
+    const type = _TYPES_ONGLET[_onglet];
+    document.getElementById('stock-tel').hidden = !type;
+    if (!type) return;
+    const f = _filtresOnglet(), conso = type === 'consommable';
+    const familles = conso ? new Set([_consoFiltreCat].filter(Boolean)) : type === 'profil' ? f.type : f.epaisseur;
+    const precis = conso ? new Set() : type === 'profil' ? f.desig : f.type;
+    const libelle = familles.size !== 1 ? '' : [...familles].map(x => type === 'tole' ? `${x} mm` : x)
+      + (precis.size === 1 ? ` ${[...precis].map(x => type === 'tole' ? _LABEL_TYPE_TOLE[x] || x : x)}` : '');
+    const champ = document.getElementById('stock-recherche');
+    const valeur = _champTexte().value || libelle;
+    if (champ.value !== valeur) champ.value = valeur;
+    champ.placeholder = _CATEGORIES_ACCUEIL[type].exemple;
+    document.getElementById('stock-vider').hidden = !valeur;
+
+    const puce = (action, id, nom, actif) => `<button type="button" data-puce="${action}" data-id="${_e(id)}" aria-pressed="${actif}">${_e(nom)}</button>`;
+    const autres = conso ? 0 : Object.entries(f).filter(([cle, set]) => set.size && set !== familles && set !== precis
+      && !(cle === 'dispo' && set.size === 1 && set.has('disponible'))).length;
+    const z = document.getElementById('stock-puces'), x = z.scrollLeft;
+    z.innerHTML = (_filtreEnAttente ? puce('attente', '', 'À valider ✕', true) : '')
+      + (autres || _filtresOuverts ? puce('filtres', '', autres ? `Filtres (${autres})` : 'Filtres', true) : '')
+      + (conso ? '' : puce('dispo', '', 'Disponible', f.dispo.size === 1 && f.dispo.has('disponible')))
+      + _famillesAccueil(type).map(([cle, nom]) => puce('famille', cle, nom, familles.has(cle))).join('');
+    z.scrollLeft = x;
+    const ajout = document.getElementById('stock-ajouter');
+    ajout.setAttribute('aria-label', { profil: 'Ajouter un profilé', tole: 'Ajouter une tôle', consommable: 'Enregistrer une commande de consommables' }[type]);
+  }
+
+  /** Remplace le texte et la famille cherchés, puis réaffiche la liste. */
+  function _chercherStock(texte) {
+    const champ = _champTexte();
+    if (_onglet === 'consommables') { _consoFiltreCat = ''; _consoRecherche = texte; }
+    else if (_onglet === 'profils') { _filtresP.type.clear(); _filtresP.desig.clear(); }
+    else { _filtresT.epaisseur.clear(); _filtresT.type.clear(); }
+    champ.value = texte;
+    _rafraichirStock();
+  }
+
+  function _rafraichirStock() {
+    if (_onglet === 'consommables') _rendreConsommables(); else _filtrer();
+    document.querySelector('.zone-tableau').scrollTop = 0;
+  }
+
+  function _attacherBarreTel() {
+    const barre = document.getElementById('stock-tel'), champ = document.getElementById('stock-recherche');
+    const guide = ouvert => {
+      if (_guideOuvert === ouvert || _onglet === 'accueil') return;
+      _guideOuvert = ouvert;
+      _categorieAccueil = _familleAccueil = '';
+      _rendreCategories(null);
+    };
+    ['focus', 'click'].forEach(ev => champ.addEventListener(ev, () => { if (!_texteStock()) guide(true); }));
+    champ.addEventListener('input', () => { _chercherStock(champ.value); _guideOuvert = !champ.value.trim(); _rendreCategories(null); });
+    champ.addEventListener('keydown', e => { if (e.key === 'Enter') champ.blur(); });
+    barre.addEventListener('keydown', e => { if (e.key === 'Escape') guide(false); });
+    document.addEventListener('click', e => {
+      if (!e.composedPath().some(el => ['stock-recherche', 'stock-guide'].includes(el.id))) guide(false);
+    });
+    barre.addEventListener('click', e => {
+      const choix = e.target.closest('[data-accueil]'), puce = e.target.closest('[data-puce]');
+      if (choix) {
+        const { accueil, id } = choix.dataset;
+        if (accueil === 'categorie') return _choisirCategorie(id);
+        if (accueil === 'retour-famille') { _familleAccueil = ''; return _rendreGuide(); }
+        accueil === 'famille' ? _choisirFamille(id) : _choisirFamille(_familleAccueil, id);
+        return _rendreCategories(null);
+      }
+      if (e.target.closest('#stock-vider')) return _chercherStock('');
+      if (e.target.closest('#stock-ajouter'))
+        return document.getElementById({ profils: 'btn-ajout-profil', toles: 'btn-ajout-tole-tab', consommables: 'btn-commande-consommables' }[_onglet]).click();
+      if (!puce) return;
+      const f = _filtresOnglet(), id = puce.dataset.id;
+      switch (puce.dataset.puce) {
+        case 'attente': return window._clearFiltreAttente();
+        case 'filtres': _filtresOuverts = !_filtresOuverts; break;
+        case 'dispo': {
+          const actif = f.dispo.size === 1 && f.dispo.has('disponible');
+          f.dispo.clear();
+          if (!actif) f.dispo.add('disponible');
+          break;
+        }
+        case 'famille': {
+          const actif = puce.getAttribute('aria-pressed') === 'true';
+          _chercherStock('');
+          if (!actif) {
+            if (_onglet === 'consommables') _consoFiltreCat = id;
+            else (_onglet === 'profils' ? _filtresP.type : _filtresT.epaisseur).add(id);
+          }
+        }
+      }
+      _rafraichirStock();
+    });
+  }
+
+  /* Groupes par section : repliés par défaut, dépliés pendant une recherche précise. */
+  let _groupesBascules = new Set();
+  let _groupesDeplies = false;
+
+  const _nomGroupe = b => b.categorie === 'profil' ? _libelleElement(b) : `${b.epaisseur_mm} mm ${_LABEL_TYPE_TOLE[b.type_tole] || b.type_tole || ''}`.trim();
+  const _fr = (v, dec = 1) => v.toLocaleString('fr-FR', { maximumFractionDigits: dec });
+
+  /** Nombre et métrage (ou surface) d'un ensemble de barres ou de tôles. */
+  function _totaux(l) {
+    const tole = l[0].categorie === 'tole';
+    const nb = tole ? l.reduce((a, b) => a + (b.quantite || 0), 0) : l.length;
+    return [`${nb} ${tole ? 'tôle' : 'barre'}${nb > 1 ? 's' : ''}`,
+      tole ? `${_fr(l.reduce((a, b) => a + _surfaceTole(b) * (b.quantite || 0), 0))} m²` : `${_fr(l.reduce((a, b) => a + (b.longueur_m || 0), 0))} m`];
+  }
+
+  function _ligneGroupe(b) {
     const profil = b.categorie === 'profil';
-    const statut = _statutAffiche(b);
-    const etat = { ajout_en_attente: 'Ajout à valider', attribution_demandee: 'Attribution demandée',
-      affecte: b.chantier_affectation ? `Affecté : ${_labelChantier(b.chantier_affectation)}` : 'Affecté' }[statut];
-    const modif = Auth.hasRight('can_edit');
-    const choisie = modif && _selectionIds.has(b.id);
-    const details = [b.id, b.is_chute ? 'chute' : '', profil ? '' : `${b.largeur_mm}×${b.longueur_mm}`, b.classe_acier, b.lieu_stockage].filter(Boolean);
-    return `<div class="fiche${statut === 'ajout_en_attente' ? ' ligne-attente' : ''}${choisie ? ' ligne-selectee' : ''}">
+    const etat = { ajout_en_attente: 'Ajout à valider', attribution_demandee: 'Demandée',
+      affecte: _labelChantier(b.chantier_affectation) || 'Affectée' }[_statutAffiche(b)];
+    const modif = Auth.hasRight('can_edit'), choisie = modif && _selectionIds.has(b.id);
+    const details = [b.id, profil ? '' : `${b.largeur_mm}×${b.longueur_mm}`, b.classe_acier, b.is_chute ? 'chute' : ''].filter(Boolean).join(' · ');
+    return `<div class="fiche${choisie ? ' ligne-selectee' : ''}">
       ${modif ? `<label><input type="checkbox" class="chk-barre" data-id="${_e(b.id)}" aria-label="Sélectionner ${_e(b.id)}"${choisie ? ' checked' : ''}></label>` : ''}
-      <button type="button" data-fiche="${_e(b.id)}">
-        <strong>${_e(profil ? _libelleElement(b) : `${b.epaisseur_mm} mm ${_LABEL_TYPE_TOLE[b.type_tole] || b.type_tole || ''}`)}</strong>
-        <em>${profil ? `${(b.longueur_m || 0).toFixed(2).replace('.', ',')} m` : `${b.quantite} pièce${b.quantite > 1 ? 's' : ''}`}</em>
-        <small>${_e(details.join(' · '))}</small>${etat ? `<span class="etat">${_e(etat)}</span>` : ''}
-      </button></div>`;
+      <button type="button" data-fiche="${_e(b.id)}"><strong>${profil ? `${_fr(b.longueur_m || 0, 2)} m` : _totaux([b])[0]}</strong>
+        <span>${_e(b.lieu_stockage || 'Sans emplacement')}<small>${_e(details)}</small></span>${etat ? `<em>${_e(etat)}</em>` : ''}</button></div>`;
   }
 
   function _htmlFiches(data) {
-    const nb = Object.values(_filtresOnglet()).filter(s => s.size).length;
-    document.querySelectorAll('.btn-filtrer').forEach(b => {
-      b.textContent = nb ? `Filtrer (${nb})` : 'Filtrer';
-      b.classList.toggle('actif', _filtresOuverts || nb > 0);
-      b.setAttribute('aria-expanded', _filtresOuverts);
-    });
-    return `<div class="fiches">${_filtresOuverts ? _htmlFiltresFiches() : ''}${data.map(_fiche).join('')
-      || `<p class="fiches-vide">${_onglet === 'profils' ? 'Aucun profilé ne correspond.' : 'Aucune tôle ne correspond.'}</p>`}</div>`;
+    const filtres = _filtresOuverts ? _htmlFiltresFiches() : '';
+    if (!data.length) return `<div class="fiches">${filtres}<p class="fiches-vide">Rien en stock pour ces critères.</p></div>`;
+    const groupes = new Map();
+    data.forEach(b => { const g = _nomGroupe(b); groupes.set(g, [...(groupes.get(g) || []), b]); });
+    let liste = [...groupes];
+    if (!_tri.col) {
+      liste.sort(([a], [b]) => a.localeCompare(b, 'fr', { numeric: true }));
+      if (!_filtreZone) liste.forEach(([, l]) => l.sort((a, b) => (b.longueur_m || b.quantite || 0) - (a.longueur_m || a.quantite || 0)));
+    }
+    const deplies = liste.length === 1 || !!_texteStock() || _filtreEnAttente || !!_filtreZone;
+    if (deplies !== _groupesDeplies) { _groupesDeplies = deplies; _groupesBascules.clear(); }
+    const ouvert = g => deplies !== _groupesBascules.has(g), tous = liste.every(([g]) => ouvert(g));
+    return `<div class="fiches">${filtres}
+      <p class="fiches-total"><span>${_totaux(data).join(' · ')}</span>${liste.length > 1 ? `<button type="button" data-groupes="${tous ? 'replier' : 'deplier'}">${tous ? 'Tout replier' : 'Tout déplier'}</button>` : ''}</p>
+      ${liste.map(([g, l]) => {
+        const [nb, total] = _totaux(l), affectes = l.filter(b => _statutAffiche(b) !== 'disponible').length;
+        const longueurs = l.map(b => b.longueur_m || 0);
+        const resume = l.length === 1 ? l[0].lieu_stockage || '' : l[0].categorie === 'profil'
+          ? `de ${_fr(Math.min(...longueurs), 2)} à ${_fr(Math.max(...longueurs), 2)} m`
+          : [...new Set(l.map(b => `${b.largeur_mm}×${b.longueur_mm}`))].slice(0, 2).join(', ');
+        return `<section class="groupe"><button type="button" class="groupe-titre" data-groupe="${_e(g)}" aria-expanded="${ouvert(g)}"><strong>${_e(g)}</strong><em>${nb}</em>
+          <small>${_e([resume, affectes ? `${affectes} non libre${affectes > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · '))}</small><small>${total}</small></button>
+          ${ouvert(g) ? l.map(_ligneGroupe).join('') : ''}</section>`;
+      }).join('')}</div>`;
   }
+
+  /** Fiche d'une barre ou d'une tôle sur téléphone : l'essentiel d'abord, le reste à la demande. */
+  function _ficheTel(m, b, opts) {
+    const tel = _telephone.matches;
+    m.classList.toggle('fiche-tel', tel);
+    m.classList.toggle('fiche-courte', tel);
+    m.classList.remove('fiche-saisie');
+    if (!tel) return;
+    m.querySelector('.modale-titre').innerHTML = `${_e(_nomGroupe(b))}<small>${_e([b.id, b.is_chute ? 'chute' : ''].filter(Boolean).join(' · '))}</small>`;
+    const p = b.categorie === 'profil' ? 'dprofil' : 'dtole';
+    ['longueur', 'largeur', 'quantite', 'classe', 'chantier-aff', 'lieu'].forEach(k => m.querySelector(`#${p}-${k}`)?.closest('.fiche-info-item').classList.add('cle'));
+    let z = m.querySelector('.fiche-actions');
+    if (!z) { z = document.createElement('div'); z.className = 'fiche-actions'; m.querySelector('.modale-footer').after(z); }
+    const modif = Auth.hasRight('can_edit') && !opts.readOnly && b.statut !== 'archivee';
+    z.innerHTML = [
+      modif && ['chantier', 'Affecter à un chantier'], modif && ['lieu', 'Déplacer'],
+      b.lieu_stockage && !_estVisiteurAnonyme && ['plan', 'Voir sur le plan'], ['historique', 'Historique'], ['details', 'Plus de détails'],
+    ].filter(Boolean).map(([a, nom]) => `<button type="button" data-fiche-action="${a}">${nom}</button>`).join('');
+    z.onclick = e => {
+      const action = e.target.closest('[data-fiche-action]')?.dataset.ficheAction;
+      if (!action) return;
+      if (action === 'plan') { _fermerModale(m.id); return _ouvrirCarte(b.lieu_stockage); }
+      if (action === 'historique' || action === 'details') {
+        m.classList.remove('fiche-courte');
+        z.querySelectorAll('[data-fiche-action=historique],[data-fiche-action=details]').forEach(x => x.remove());
+        return void m.querySelector(action === 'details' ? '.modale-titre' : `#${p}-historique`).scrollIntoView({ block: 'start' });
+      }
+      _fermerModale(m.id);
+      _selectionIds.clear();
+      _selectionIds.add(b.id);
+      _selectionDeFiche = true;
+      _ouvrirActionGroupee(action);
+    };
+  }
+  let _selectionDeFiche = false;   // sélection d'un seul élément faite depuis sa fiche
 
   function _ouvrirProfilDemande() {
     const p = new URLSearchParams(window.location.search);
@@ -914,12 +1073,13 @@ const Stock = (() => {
 
   /** Liste ouverte au clic dans la barre : la catégorie, sa famille, puis la section (profilé) ou le type (tôle). Pendant la saisie : tri des résultats. */
   function _rendreCategories(trouves) {
-    const z = document.getElementById('accueil-categories');
+    const surAccueil = _onglet === 'accueil';
+    const z = document.getElementById(surAccueil ? 'accueil-categories' : 'stock-guide');
     const types = Object.keys(_CATEGORIES_ACCUEIL).filter(t => t !== 'consommable' || Auth.hasRight('can_edit'));
     const cat = _CATEGORIES_ACCUEIL[_categorieAccueil];
-    document.getElementById('accueil-recherche').placeholder = cat ? cat.exemple : 'IPE 200, tôle 10 mm, Rack 3…';
+    if (surAccueil) document.getElementById('accueil-recherche').placeholder = cat ? cat.exemple : 'IPE 200, tôle 10 mm, Rack 3…';
     z.className = trouves ? 'tri' : 'guide';
-    z.hidden = !trouves && !_guideOuvert;
+    z.hidden = !trouves && (!_guideOuvert || (!surAccueil && !!_texteStock()));
     const bouton = (action, id, nom, detail = '', plus = '') =>
       `<button type="button" data-accueil="${action}" data-id="${_e(id)}"${plus}><strong>${_e(nom)}</strong><small>${_e(detail)}</small></button>`;
     if (trouves) {
@@ -943,22 +1103,25 @@ const Stock = (() => {
     }
   }
 
+  const _rendreGuide = () => _onglet === 'accueil' ? _rendreRecherche() : _rendreCategories(null);
+
   function _choisirCategorie(type) {
-    const enRecherche = document.getElementById('accueil-recherche').value.trim();
+    const enRecherche = _onglet === 'accueil' && document.getElementById('accueil-recherche').value.trim();
     _categorieAccueil = enRecherche && _categorieAccueil === type ? '' : type;
-    _rendreRecherche();
+    _rendreGuide();
   }
 
   /** Ouvre la liste du stock sur la famille choisie. */
   function _choisirFamille(cle, section = null) {
     if (_categorieAccueil !== 'consommable' && cle && section === null) {
       _familleAccueil = cle;
-      _rendreRecherche();
-      document.getElementById('accueil-categories').scrollTop = 0;
+      _rendreGuide();
+      document.getElementById(_onglet === 'accueil' ? 'accueil-categories' : 'stock-guide').scrollTop = 0;
       return;
     }
     const type = _categorieAccueil, { onglet } = _CATEGORIES_ACCUEIL[type];
     _guideOuvert = false;
+    _filtreZone = null;
     _resetFiltres(onglet);
     _basculerOnglet(onglet);
     if (!cle) return;
@@ -1044,7 +1207,7 @@ const Stock = (() => {
   function _attacherAccueil() {
     document.getElementById('accueil-recherche')?.addEventListener('input', () => { _guideOuvert = true; _familleAccueil = ''; _rendreRecherche(); });
     const guide = ouvert => {
-      if (_guideOuvert === ouvert) return;
+      if (_guideOuvert === ouvert || _onglet !== 'accueil') return;
       _guideOuvert = ouvert;
       if (!document.getElementById('accueil-recherche').value.trim()) { if (!ouvert) _categorieAccueil = _familleAccueil = ''; _rendreRecherche(); }
     };
@@ -1064,7 +1227,7 @@ const Stock = (() => {
         case 'categorie':    return _choisirCategorie(id);
         case 'famille':      return _choisirFamille(id);
         case 'section':      return _choisirFamille(_familleAccueil, id);
-        case 'retour-famille': _familleAccueil = ''; return _rendreRecherche();
+        case 'retour-famille': _familleAccueil = ''; return _rendreGuide();
         case 'attente':      return _traiterAttente();
         case 'mes-demandes': return _ouvrirMesDemandes();
         case 'zone':         return _ouvrirZone(_racks.find(r => r.id === id));
@@ -1103,7 +1266,7 @@ const Stock = (() => {
       if (origine.size    && !origine.has(b.chantier_origine))      return false;
       if (fournisseur.size && !fournisseur.has(b.fournisseur))      return false;
       if (texte) {
-        const h = [b.section_type, b.designation, b.chantier_origine,
+        const h = [b.section_type, b.designation, `${b.section_type}${b.designation}`, b.classe_acier, b.chantier_origine, _labelChantier(b.chantier_affectation),
           b.lieu_stockage, b.commentaire, b.id].join(' ').toLowerCase();
         if (!h.includes(texte)) return false;
       }
@@ -1126,8 +1289,8 @@ const Stock = (() => {
       if (lieu.size      && !lieu.has(b.lieu_stockage))            return false;
       if (dispo.size     && !dispo.has(_statutAffiche(b)))         return false;
       if (texte) {
-        const h = [b.epaisseur_mm, b.largeur_mm, b.longueur_mm,
-          b.type_tole, b.ref_commande,
+        const h = [`${b.epaisseur_mm} mm`, _LABEL_TYPE_TOLE[b.type_tole], b.epaisseur_mm, b.largeur_mm, b.longueur_mm, `${b.largeur_mm}x${b.longueur_mm}`,
+          b.type_tole, b.classe_acier, b.ref_commande, _labelChantier(b.chantier_affectation),
           b.chantier_origine, b.lieu_stockage, b.commentaire, b.id].join(' ').toLowerCase();
         if (!h.includes(texte)) return false;
       }
@@ -3459,6 +3622,8 @@ ${hasT ? `
     const plus = document.querySelector('.plus-bouton');
     plus.textContent = { plan: 'Plan', archivees: 'Archives' }[onglet] || 'Plus';
     plus.classList.toggle('actif', plus.textContent !== 'Plus');
+    document.getElementById('stock-tel').hidden = !_TYPES_ONGLET[onglet];
+    document.querySelector('[data-filtrer]').hidden = !['profils', 'toles'].includes(onglet);
     document.querySelectorAll('[data-relais]').forEach(b => { b.hidden = !document.getElementById(`btn-${b.dataset.relais}-${onglet}`); });
     if (precedent !== onglet) { _filtresOuverts = false; document.querySelector('.zone-tableau').scrollTop = 0; }
 
@@ -3977,7 +4142,7 @@ ${hasT ? `
         ? { disponibilite: 'disponible', chantier_affectation: null }
         : { disponibilite: 'affecte' };
     } else if (type === 'chantier') {
-      patch = { chantier_affectation: valeur || null };
+      patch = { chantier_affectation: valeur || null, disponibilite: valeur ? 'affecte' : 'disponible' };
     } else {
       patch = { lieu_stockage: valeur };
     }
@@ -4269,6 +4434,18 @@ ${hasT ? `
         const chipLieu = e.target.closest('.chip-lieu-btn');
         if (chipLieu) { e.stopPropagation(); _ouvrirCarte(chipLieu.dataset.lieu); return; }
 
+        const groupe = e.target.closest('[data-groupe]')?.dataset.groupe;
+        if (groupe) {
+          if (!_groupesBascules.delete(groupe)) _groupesBascules.add(groupe);
+          _filtrer();
+          return zoneTab.querySelector(`[data-groupe="${CSS.escape(groupe)}"]`)?.focus({ preventScroll: true });
+        }
+        const tous = e.target.closest('[data-groupes]')?.dataset.groupes;
+        if (tous) {
+          _groupesBascules.clear();
+          if ((tous === 'deplier') !== _groupesDeplies) zoneTab.querySelectorAll('[data-groupe]').forEach(b => _groupesBascules.add(b.dataset.groupe));
+          return _filtrer();
+        }
         const fiche = e.target.closest('[data-fiche]')?.dataset.fiche;
         if (fiche) return _onglet === 'toles' ? ouvrirDetailTole(fiche) : ouvrirDetailProfil(fiche);
 
@@ -7003,6 +7180,7 @@ ${hasT ? `
     }
 
     // Ouvre la modale et charge l'historique en bas
+    _ficheTel(m, t, opts);
     const zoneHist = m.querySelector('#dtole-historique');
     if (zoneHist) zoneHist.innerHTML = '<div style="padding:10px 0;text-align:center;color:#aaa;font-style:italic;font-size:12px">Chargement de l\'historique…</div>';
     _ouvrirModale('m-detail-tole');
@@ -7176,6 +7354,7 @@ ${hasT ? `
       }
     }
 
+    _ficheTel(m, b, opts);
     const zoneHist = m.querySelector('#dprofil-historique');
     if (zoneHist) zoneHist.innerHTML = '<div style="padding:10px 0;text-align:center;color:#aaa;font-style:italic;font-size:12px">Chargement de l\'historique…</div>';
     _ouvrirModale('m-detail-profil');
@@ -7204,6 +7383,9 @@ ${hasT ? `
   function _entrerEditionFicheProfil(id, m) {
     const b = _parId(id);
     if (!b) return;
+
+    m.classList.remove('fiche-courte');
+    m.classList.add('fiche-saisie');
 
     // Passer les boutons en mode édition
     ['dprofil-btn-fermer', 'dprofil-btn-modifier', 'dprofil-btn-utiliser', 'dprofil-btn-demander']
@@ -7393,6 +7575,7 @@ ${hasT ? `
     const b = _parId(id);
     if (!b) return;
 
+    m.classList.add('fiche-saisie');
     // Masquer le contenu fiche, afficher la zone utiliser
     ['.fiche-infos', '#dprofil-dispo', '#dprofil-toggle-schema', '#dprofil-schema', '#dprofil-historique']
       .forEach(sel => { const el = m.querySelector(sel); if (el) el.style.display = 'none'; });
@@ -7410,7 +7593,7 @@ ${hasT ? `
 
     // Titre
     const titre = m.querySelector('.modale-titre');
-    if (titre) titre.textContent = `Utiliser — ${b.section_type} ${b.designation}`;
+    if (titre) titre.textContent = `Sortir — ${b.section_type} ${b.designation}`;
 
     // Chips info
     const infoEl = m.querySelector('#dprofil-ub-info');
@@ -8429,6 +8612,7 @@ ${hasT ? `
   function _fermerModale(id) {
     const m = document.getElementById(id);
     if (m) m.classList.remove('open');
+    if (id === 'm-action-groupee' && _selectionDeFiche) { _selectionDeFiche = false; _selectionIds.clear(); _majBarreSelection(); }
     // Nettoyer l'overlay zoom s'il est ouvert
     const overlay = document.getElementById('stock-zoom-overlay');
     if (overlay) {
@@ -9408,6 +9592,20 @@ ${hasT ? `
     if (!wrap) return;
 
     const lignes = _consommablesFiltresTries();
+    _majBarreTel();
+    if (_telephone.matches) {
+      wrap.innerHTML = `<div class="fiches"><p class="fiches-total"><span>${lignes.length} référence${lignes.length > 1 ? 's' : ''}</span></p>${lignes.map(c => {
+        const qte = c.qte ?? 0, bas = c.seuil_alerte > 0 && qte <= c.seuil_alerte;
+        return `<div class="conso-fiche${bas ? ' bas' : ''}" data-conso-id="${_e(c.id)}">
+          <button type="button" data-conso-action="options" aria-expanded="false"><strong>${_e(c.description)}</strong><small>${_e([c.categorie, c.reference].filter(Boolean).join(' · '))}</small></button>
+          <p><b>${qte}</b>${qte ? bas ? 'à racheter' : 'en stock' : 'rupture'}</p>
+          <button type="button" class="conso-btn-moins" data-conso-action="moins-un" aria-label="Prendre 1 ${_e(c.description)}"${qte > 0 ? '' : ' disabled'}>−1</button>
+          <div class="conso-options" hidden><label>Quantité en stock<input type="number" inputmode="numeric" min="0" step="1" value="${qte}" data-conso-field="qte"></label>
+            <button type="button" data-conso-action="consommation">Sortir plusieurs</button><button type="button" data-conso-action="tendances">Tendances</button>
+            <button type="button" data-conso-action="editer">Modifier</button><button type="button" data-conso-action="supprimer">Supprimer</button></div></div>`;
+      }).join('') || '<p class="fiches-vide">Aucun consommable ne correspond.</p>'}</div>`;
+      return;
+    }
 
     const ind = col => {
       if (_consoTriCol !== col) return '<span class="tri-ind">⇅</span>';
@@ -10107,16 +10305,21 @@ ${hasT ? `
     const wrap = document.getElementById('conso-tableau-wrap');
     if (wrap) {
       wrap.addEventListener('change', e => {
-        const tr = e.target.closest('tr[data-conso-id]');
+        const tr = e.target.closest('[data-conso-id]');
         if (!tr || e.target.dataset.consoField !== 'qte') return;
         _majQteConsommable(tr.dataset.consoId, parseInt(e.target.value, 10) || 0);
       });
       wrap.addEventListener('click', e => {
         const btn = e.target.closest('button[data-conso-action]');
         if (!btn) return;
-        const tr = e.target.closest('tr[data-conso-id]');
+        const tr = e.target.closest('[data-conso-id]');
         if (!tr) return;
         const id = tr.dataset.consoId;
+        if (btn.dataset.consoAction === 'options') {
+          const z = tr.querySelector('.conso-options');
+          z.hidden = !z.hidden;
+          return btn.setAttribute('aria-expanded', !z.hidden);
+        }
         if (btn.dataset.consoAction === 'editer')       _ouvrirModaleConsommable(id);
         if (btn.dataset.consoAction === 'supprimer')    _supprimerConsommable(id);
         if (btn.dataset.consoAction === 'moins-un')     _prendreUn(id);
