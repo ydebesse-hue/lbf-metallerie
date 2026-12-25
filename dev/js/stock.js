@@ -873,6 +873,7 @@ const Stock = (() => {
       `${new Date().getHours() < 18 ? 'Bonjour' : 'Bonsoir'}${nom && !nom.includes('@') ? ` ${nom}` : ''}, bienvenue dans votre stock.`;
   }
 
+  let _familleAccueil = '';   // famille de profilés choisie (IPE…), avant la section
   let _guideOuvert = false;   // liste de choix sous la barre de recherche
 
   const _CATEGORIES_ACCUEIL = {
@@ -893,7 +894,16 @@ const Stock = (() => {
       .map(([cle, nb]) => [cle, type === 'tole' ? `${cle} mm` : cle, `${nb} ${unite}${nb > 1 ? 's' : ''}`]);
   }
 
-  /** Liste ouverte au clic dans la barre : la catégorie, puis ses familles. Pendant la saisie : tri des résultats. */
+  /** Sections en stock pour une famille de profilés : [désignation, libellé, nombre et métrage]. */
+  function _sectionsAccueil(famille) {
+    const n = new Map();
+    _data.barres.filter(b => b.categorie === 'profil' && b.section_type === famille && b.designation && b.statut !== 'archivee' && b.statut !== 'refuse')
+      .forEach(b => { const x = n.get(b.designation) || { nb: 0, m: 0 }; x.nb++; x.m += b.longueur_m || 0; n.set(b.designation, x); });
+    return [...n].sort((a, b) => a[0].localeCompare(b[0], 'fr', { numeric: true }))
+      .map(([d, x]) => [d, `${famille} ${d}`, `${x.nb} barre${x.nb > 1 ? 's' : ''} · ${x.m.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} m`]);
+  }
+
+  /** Liste ouverte au clic dans la barre : la catégorie, sa famille, puis la section pour un profilé. Pendant la saisie : tri des résultats. */
   function _rendreCategories(trouves) {
     const z = document.getElementById('accueil-categories');
     const types = Object.keys(_CATEGORIES_ACCUEIL).filter(t => t !== 'consommable' || Auth.hasRight('can_edit'));
@@ -909,6 +919,10 @@ const Stock = (() => {
         return bouton('categorie', t, _CATEGORIES_ACCUEIL[t].nom, `${n} trouvé${t === 'tole' ? 'e' : ''}${n > 1 ? 's' : ''}`,
           ` aria-pressed="${_categorieAccueil === t}"${n ? '' : ' disabled'}`);
       }).join('');
+    } else if (_familleAccueil) {
+      z.innerHTML = `<p><button type="button" data-accueil="retour-famille" data-id="" aria-label="Revenir aux profils">←</button>Quelle section ?</p>`
+        + _sectionsAccueil(_familleAccueil).map(([cle, nom, detail]) => bouton('section', cle, nom, detail)).join('')
+        + bouton('section', '', `Tous les ${_familleAccueil}`);
     } else if (cat) {
       z.innerHTML = `<p><button type="button" data-accueil="categorie" data-id="" aria-label="Revenir au choix">←</button>${cat.choix}</p>`
         + _famillesAccueil(_categorieAccueil).map(([cle, nom, detail]) => bouton('famille', cle, nom, detail)).join('')
@@ -926,7 +940,13 @@ const Stock = (() => {
   }
 
   /** Ouvre la liste du stock sur la famille choisie. */
-  function _choisirFamille(cle) {
+  function _choisirFamille(cle, section = null) {
+    if (_categorieAccueil === 'profil' && cle && section === null) {
+      _familleAccueil = cle;
+      _rendreRecherche();
+      document.getElementById('accueil-categories').scrollTop = 0;
+      return;
+    }
     const type = _categorieAccueil, { onglet } = _CATEGORIES_ACCUEIL[type];
     _guideOuvert = false;
     _resetFiltres(onglet);
@@ -938,6 +958,7 @@ const Stock = (() => {
       return _rendreConsommables();
     }
     (type === 'profil' ? _filtresP.type : _filtresT.epaisseur).add(cle);
+    if (section) _filtresP.desig.add(section);
     _filtrer();
   }
 
@@ -1009,11 +1030,11 @@ const Stock = (() => {
   }
 
   function _attacherAccueil() {
-    document.getElementById('accueil-recherche')?.addEventListener('input', () => { _guideOuvert = true; _rendreRecherche(); });
+    document.getElementById('accueil-recherche')?.addEventListener('input', () => { _guideOuvert = true; _familleAccueil = ''; _rendreRecherche(); });
     const guide = ouvert => {
       if (_guideOuvert === ouvert) return;
       _guideOuvert = ouvert;
-      if (!document.getElementById('accueil-recherche').value.trim()) { if (!ouvert) _categorieAccueil = ''; _rendreRecherche(); }
+      if (!document.getElementById('accueil-recherche').value.trim()) { if (!ouvert) _categorieAccueil = _familleAccueil = ''; _rendreRecherche(); }
     };
     ['focus', 'click'].forEach(ev => document.getElementById('accueil-recherche')?.addEventListener(ev, () => guide(true)));
     document.addEventListener('click', e => {
@@ -1030,6 +1051,8 @@ const Stock = (() => {
         case 'debit':        return void (window.location.href = `bibliotheque.html?debit=${encodeURIComponent(id)}`);
         case 'categorie':    return _choisirCategorie(id);
         case 'famille':      return _choisirFamille(id);
+        case 'section':      return _choisirFamille(_familleAccueil, id);
+        case 'retour-famille': _familleAccueil = ''; return _rendreRecherche();
         case 'attente':      return _traiterAttente();
         case 'mes-demandes': return _ouvrirMesDemandes();
         case 'zone':         return _ouvrirZone(_racks.find(r => r.id === id));
@@ -3418,7 +3441,7 @@ ${hasT ? `
     const entree = _entree(onglet);
     document.body.dataset.entree = entree;
     _guideOuvert = false;
-    if (onglet === 'accueil') _categorieAccueil = '';
+    if (onglet === 'accueil') _categorieAccueil = _familleAccueil = '';
     if (['profils', 'toles', 'consommables'].includes(onglet)) _ongletStock = onglet;
     Navigation.activer(entree);
     const plus = document.querySelector('.plus-bouton');
