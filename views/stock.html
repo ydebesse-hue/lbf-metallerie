@@ -749,12 +749,19 @@
     #zone-accueil { max-width:1100px; margin:16px auto; padding:0 12px; }
     #accueil-recherche { width:100%; height:56px; padding:0 18px; border:2px solid #bbb; border-radius:8px; background:#fff; font:18px Tahoma,sans-serif; box-sizing:border-box; }
     #accueil-salut { margin:0 0 12px; font-size:20px; line-height:1.3; }
-    #accueil-categories { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:8px; margin-top:10px; }
-    #accueil-categories button { min-height:58px; padding:8px 6px; border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; font:14px Tahoma,sans-serif; cursor:pointer; }
-    #accueil-categories button:hover { border-color:var(--rouge); } #accueil-categories button:disabled { opacity:.5; cursor:default; border-color:#bbb; }
-    #accueil-categories [aria-pressed=true] { background:var(--noir); border-color:var(--noir); color:#fff; }
-    #accueil-categories strong, #accueil-categories small { display:block; } #accueil-categories small { margin-top:3px; font-size:12px; opacity:.8; }
-    @media (max-width:400px) { #accueil-categories button { font-size:13px; padding:8px 2px; } }
+    .accueil-barre { position:relative; }
+    #accueil-categories[hidden] { display:none; }
+    #accueil-categories button { border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; font:14px Tahoma,sans-serif; cursor:pointer; }
+    #accueil-categories strong, #accueil-categories small { display:block; } #accueil-categories small { font-size:12px; opacity:.8; }
+    #accueil-categories.tri { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:8px; margin-top:10px; }
+    .tri button { min-height:58px; padding:8px 2px; } .tri button:hover { border-color:var(--rouge); } .tri button:disabled { opacity:.5; cursor:default; border-color:#bbb; }
+    #accueil-categories.tri [aria-pressed=true] { background:var(--noir); border-color:var(--noir); color:#fff; }
+    #accueil-categories.guide { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:20; max-height:min(420px,55vh); overflow-y:auto; padding:6px; border:1px solid #bbb; border-radius:8px; background:#fff; box-shadow:0 10px 28px rgba(0,0,0,.25); }
+    .guide p { display:flex; align-items:center; gap:10px; min-height:40px; padding:0 10px; font-size:13px; color:#5a5a5a; }
+    #accueil-categories.guide p button { width:44px; min-height:40px; margin-left:-6px; font-size:18px; }
+    #accueil-categories.guide > button { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; min-height:50px; padding:8px 12px; border:0; border-radius:6px; text-align:left; }
+    #accueil-categories.guide > button:hover, #accueil-categories.guide > button:focus-visible { background:#f0f0f0; } .guide strong { font-size:16px; } .guide small { text-align:right; }
+    @media (max-width:400px) { #accueil-categories.tri button { font-size:13px; } }
     #accueil-recherche:focus { outline:none; border-color:var(--rouge); }
     #accueil-alertes:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:0 24px; align-items:start; }
     #zone-accueil h3 { margin:22px 0 8px; font-size:16px; color:#333; }
@@ -2205,8 +2212,10 @@
     </div>
     <div id="zone-accueil" hidden>
       <h2 id="accueil-salut"></h2>
+      <div class="accueil-barre">
       <input type="search" id="accueil-recherche" placeholder="IPE 200, tôle 10 mm, Rack 3…" aria-label="Chercher dans le stock" autocomplete="off">
-      <div id="accueil-categories" role="group" aria-label="Catégories du stock"></div>
+      <div id="accueil-categories" role="group" aria-label="Catégories du stock" hidden></div>
+      </div>
       <div id="accueil-resultats" aria-live="polite"></div>
       <div id="accueil-alertes"></div>
     </div>
@@ -3825,7 +3834,7 @@
   <script src="../js/profils-utils.js?v=20260422"></script>
   <script src="../js/comptes.js?v=20260505"></script>
   <script src="../js/calculs-stock.js?v=20261226"></script>
-  <script src="../js/stock.js?v=20261231"></script>
+  <script src="../js/stock.js?v=20261232"></script>
 
 </body>
 </html>

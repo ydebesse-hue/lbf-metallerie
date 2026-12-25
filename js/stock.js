@@ -870,35 +870,85 @@ const Stock = (() => {
   function _rendreSalut() {
     const nom = Auth.getSession()?.nomComplet || '';
     document.getElementById('accueil-salut').textContent =
-      `${new Date().getHours() < 18 ? 'Bonjour' : 'Bonsoir'}${nom && !nom.includes('@') ? ` ${nom}` : ''}, que cherchez-vous ?`;
+      `${new Date().getHours() < 18 ? 'Bonjour' : 'Bonsoir'}${nom && !nom.includes('@') ? ` ${nom}` : ''}, bienvenue dans votre stock.`;
   }
 
-  /** Profilés / Tôles / Consommables : sans recherche ouvre la liste, avec une recherche ne garde que cette catégorie. */
-  function _rendreCategories(elements, enRecherche) {
-    document.getElementById('accueil-categories').innerHTML = [['profil', 'Profilés'], ['tole', 'Tôles'], ['consommable', 'Consommables']]
-      .filter(([type]) => type !== 'consommable' || Auth.hasRight('can_edit'))
-      .map(([type, nom]) => {
-        const n = elements.filter(e => e.type === type).length;
-        const detail = enRecherche ? `${n} trouvé${type === 'tole' ? 'e' : ''}${n > 1 ? 's' : ''}` : 'Voir la liste';
-        return `<button type="button" data-accueil="categorie" data-id="${type}"${enRecherche ? ` aria-pressed="${_categorieAccueil === type}"${n ? '' : ' disabled'}` : ''}><strong>${nom}</strong><small>${detail}</small></button>`;
+  let _guideOuvert = false;   // liste de choix sous la barre de recherche
+
+  const _CATEGORIES_ACCUEIL = {
+    profil:      { nom: 'Profilés',     onglet: 'profils',      choix: 'Quel profil ?',     tous: 'Tous les profilés',     exemple: 'IPE 200, HEA 140, Rack 3…' },
+    tole:        { nom: 'Tôles',        onglet: 'toles',        choix: 'Quelle épaisseur ?', tous: 'Toutes les tôles',      exemple: '10 mm, galvanisé, 1500x3000…' },
+    consommable: { nom: 'Consommables', onglet: 'consommables', choix: 'Quelle famille ?',  tous: 'Tous les consommables', exemple: 'Buse, disque, électrode…' },
+  };
+
+  /** Familles présentes en stock pour une catégorie : [valeur, libellé, nombre]. */
+  function _famillesAccueil(type) {
+    const n = new Map();
+    const ajouter = (cle, nb = 1) => { if (cle) n.set(cle, (n.get(cle) || 0) + nb); };
+    if (type === 'consommable') _consommables.forEach(c => ajouter(c.categorie));
+    else _data.barres.filter(b => b.categorie === type && b.statut !== 'archivee' && b.statut !== 'refuse')
+      .forEach(b => type === 'profil' ? ajouter(b.section_type) : ajouter(String(b.epaisseur_mm), b.quantite || 1));
+    const unite = { profil: 'barre', tole: 'tôle', consommable: 'référence' }[type];
+    return [...n].sort((a, b) => a[0].localeCompare(b[0], 'fr', { numeric: true }))
+      .map(([cle, nb]) => [cle, type === 'tole' ? `${cle} mm` : cle, `${nb} ${unite}${nb > 1 ? 's' : ''}`]);
+  }
+
+  /** Liste ouverte au clic dans la barre : la catégorie, puis ses familles. Pendant la saisie : tri des résultats. */
+  function _rendreCategories(trouves) {
+    const z = document.getElementById('accueil-categories');
+    const types = Object.keys(_CATEGORIES_ACCUEIL).filter(t => t !== 'consommable' || Auth.hasRight('can_edit'));
+    const cat = _CATEGORIES_ACCUEIL[_categorieAccueil];
+    document.getElementById('accueil-recherche').placeholder = cat ? cat.exemple : 'IPE 200, tôle 10 mm, Rack 3…';
+    z.className = trouves ? 'tri' : 'guide';
+    z.hidden = !trouves && !_guideOuvert;
+    const bouton = (action, id, nom, detail = '', plus = '') =>
+      `<button type="button" data-accueil="${action}" data-id="${_e(id)}"${plus}><strong>${_e(nom)}</strong><small>${_e(detail)}</small></button>`;
+    if (trouves) {
+      z.innerHTML = types.map(t => {
+        const n = trouves.filter(e => e.type === t).length;
+        return bouton('categorie', t, _CATEGORIES_ACCUEIL[t].nom, `${n} trouvé${t === 'tole' ? 'e' : ''}${n > 1 ? 's' : ''}`,
+          ` aria-pressed="${_categorieAccueil === t}"${n ? '' : ' disabled'}`);
       }).join('');
+    } else if (cat) {
+      z.innerHTML = `<p><button type="button" data-accueil="categorie" data-id="" aria-label="Revenir au choix">←</button>${cat.choix}</p>`
+        + _famillesAccueil(_categorieAccueil).map(([cle, nom, detail]) => bouton('famille', cle, nom, detail)).join('')
+        + bouton('famille', '', cat.tous);
+    } else {
+      z.innerHTML = '<p>Que cherchez-vous ?</p>' + types.map(t => bouton('categorie', t, _CATEGORIES_ACCUEIL[t].nom,
+        { profil: 'IPE, HEA, tubes, cornières…', tole: 'par épaisseur', consommable: 'plasma, soudure, finitions' }[t])).join('');
+    }
   }
 
   function _choisirCategorie(type) {
-    if (!document.getElementById('accueil-recherche').value.trim())
-      return _basculerOnglet({ profil: 'profils', tole: 'toles', consommable: 'consommables' }[type]);
-    _categorieAccueil = _categorieAccueil === type ? '' : type;
+    const enRecherche = document.getElementById('accueil-recherche').value.trim();
+    _categorieAccueil = enRecherche && _categorieAccueil === type ? '' : type;
     _rendreRecherche();
+  }
+
+  /** Ouvre la liste du stock sur la famille choisie. */
+  function _choisirFamille(cle) {
+    const type = _categorieAccueil, { onglet } = _CATEGORIES_ACCUEIL[type];
+    _guideOuvert = false;
+    _resetFiltres(onglet);
+    _basculerOnglet(onglet);
+    if (!cle) return;
+    if (type === 'consommable') {
+      _consoFiltreCat = cle;
+      document.querySelectorAll('.conso-cat-btn').forEach(b => b.classList.toggle('actif', b.dataset.consoCat === cle));
+      return _rendreConsommables();
+    }
+    (type === 'profil' ? _filtresP.type : _filtresT.epaisseur).add(cle);
+    _filtrer();
   }
 
   function _rendreRecherche() {
     const z = document.getElementById('accueil-resultats');
     const requete = document.getElementById('accueil-recherche').value.trim();
     document.getElementById('accueil-alertes').hidden = !!requete;
-    if (!requete) { _categorieAccueil = ''; z.innerHTML = ''; _rendreCategories([], false); return; }
+    if (!requete) { z.innerHTML = ''; _rendreCategories(null); return; }
     let trouves = CalculsStock.chercher(_indexRecherche(), requete);
-    if (!trouves.some(e => e.type === _categorieAccueil)) _categorieAccueil = '';
-    _rendreCategories(trouves, true);
+    if (trouves.length && !trouves.some(e => e.type === _categorieAccueil)) _categorieAccueil = '';
+    _rendreCategories(trouves);
     if (_categorieAccueil) trouves = trouves.filter(e => e.type === _categorieAccueil);
     const max = _categorieAccueil ? 100 : _MAX_RESULTATS;
     if (!trouves.length) { z.innerHTML = `<p class="accueil-vide">Rien en stock pour « ${_e(requete)} »</p>`; return; }
@@ -959,7 +1009,17 @@ const Stock = (() => {
   }
 
   function _attacherAccueil() {
-    document.getElementById('accueil-recherche')?.addEventListener('input', _rendreRecherche);
+    document.getElementById('accueil-recherche')?.addEventListener('input', () => { _guideOuvert = true; _rendreRecherche(); });
+    const guide = ouvert => {
+      if (_guideOuvert === ouvert) return;
+      _guideOuvert = ouvert;
+      if (!document.getElementById('accueil-recherche').value.trim()) { if (!ouvert) _categorieAccueil = ''; _rendreRecherche(); }
+    };
+    ['focus', 'click'].forEach(ev => document.getElementById('accueil-recherche')?.addEventListener(ev, () => guide(true)));
+    document.addEventListener('click', e => {
+      if (!e.composedPath().some(el => ['accueil-recherche', 'accueil-categories'].includes(el.id))) guide(false);
+    });
+    document.getElementById('zone-accueil')?.addEventListener('keydown', e => { if (e.key === 'Escape') guide(false); });
     document.getElementById('zone-accueil')?.addEventListener('click', e => {
       const l = e.target.closest('[data-accueil]');
       if (!l) return;
@@ -969,6 +1029,7 @@ const Stock = (() => {
         case 'tole':         return ouvrirDetailTole(id);
         case 'debit':        return void (window.location.href = `bibliotheque.html?debit=${encodeURIComponent(id)}`);
         case 'categorie':    return _choisirCategorie(id);
+        case 'famille':      return _choisirFamille(id);
         case 'attente':      return _traiterAttente();
         case 'mes-demandes': return _ouvrirMesDemandes();
         case 'zone':         return _ouvrirZone(_racks.find(r => r.id === id));
@@ -3356,6 +3417,8 @@ ${hasT ? `
     });
     const entree = _entree(onglet);
     document.body.dataset.entree = entree;
+    _guideOuvert = false;
+    if (onglet === 'accueil') _categorieAccueil = '';
     if (['profils', 'toles', 'consommables'].includes(onglet)) _ongletStock = onglet;
     Navigation.activer(entree);
     const plus = document.querySelector('.plus-bouton');
