@@ -921,12 +921,12 @@ const Stock = (() => {
       }).join('');
     } else if (_familleAccueil) {
       z.innerHTML = `<p><button type="button" data-accueil="retour-famille" data-id="" aria-label="Revenir aux profils">←</button>Quelle section ?</p>`
-        + _sectionsAccueil(_familleAccueil).map(([cle, nom, detail]) => bouton('section', cle, nom, detail)).join('')
-        + bouton('section', '', `Tous les ${_familleAccueil}`);
+        + bouton('section', '', `Tous les ${_familleAccueil}`, _famillesAccueil('profil').find(([cle]) => cle === _familleAccueil)?.[2])
+        + _sectionsAccueil(_familleAccueil).map(([cle, nom, detail]) => bouton('section', cle, nom, detail)).join('');
     } else if (cat) {
       z.innerHTML = `<p><button type="button" data-accueil="categorie" data-id="" aria-label="Revenir au choix">←</button>${cat.choix}</p>`
-        + _famillesAccueil(_categorieAccueil).map(([cle, nom, detail]) => bouton('famille', cle, nom, detail)).join('')
-        + bouton('famille', '', cat.tous);
+        + bouton('famille', '', cat.tous)
+        + _famillesAccueil(_categorieAccueil).map(([cle, nom, detail]) => bouton('famille', cle, nom, detail)).join('');
     } else {
       z.innerHTML = '<p>Que cherchez-vous ?</p>' + types.map(t => bouton('categorie', t, _CATEGORIES_ACCUEIL[t].nom,
         { profil: 'IPE, HEA, tubes, cornières…', tole: 'par épaisseur', consommable: 'plasma, soudure, finitions' }[t])).join('');
