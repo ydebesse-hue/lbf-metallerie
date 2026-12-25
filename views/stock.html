@@ -218,14 +218,27 @@
 
     /* ── FICHES (téléphone) ──────────────────────────────────── */
     .fiches { padding: 0 12px 16px; }
-    .fiche { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 12px; background: white; border: 1px solid #d5d5d5; border-radius: 8px; }
-    .fiche.ligne-attente { border-left: 4px solid #e67e22; } .fiche.ligne-selectee { border-color: var(--vert); background: #f1fbf2; }
-    .fiche > label { display: grid; place-items: center; width: 40px; height: 48px; margin: 0 -6px 0 -10px; flex: none; }
-    .fiche input { width: 20px; height: 20px; accent-color: var(--vert); }
-    .fiche > button { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; align-items: center; padding: 0; border: 0; background: none; color: var(--noir); font: 13px/1.4 Tahoma, sans-serif; text-align: left; cursor: pointer; }
-    .fiche strong { font-size: 16px; } .fiche em { font-style: normal; font-weight: bold; font-size: 17px; white-space: nowrap; }
-    .fiche small { grid-column: 1 / -1; font-size: 13px; color: #5a5a5a; overflow-wrap: anywhere; }
-    .fiche .etat { grid-column: 1 / -1; justify-self: start; padding: 2px 8px; border-radius: 4px; background: var(--or-bg); color: var(--or); font-weight: bold; }
+    .fiches-total { display: flex; justify-content: space-between; align-items: center; min-height: 40px; font-size: 13px; color: #5a5a5a; }
+    .fiches-total button { min-height: 40px; padding: 0 2px; border: 0; background: none; color: #a3161c; font: 13px Tahoma, sans-serif; text-decoration: underline; cursor: pointer; }
+    .groupe { margin-bottom: 8px; background: white; border: 1px solid #d0d0d0; border-radius: 8px; overflow: hidden; }
+    .groupe-titre { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; width: 100%; min-height: 60px; padding: 9px 40px 9px 14px; border: 0; background: none; color: var(--noir); font: 13px/1.4 Tahoma, sans-serif; text-align: left; cursor: pointer; }
+    .groupe-titre::after { content: ''; position: absolute; right: 17px; top: calc(50% - 5px); width: 8px; height: 8px; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+    .groupe-titre strong { font-size: 17px; } .groupe-titre em { font-style: normal; font-weight: bold; font-size: 16px; text-align: right; } .groupe-titre small { font-size: 13px; color: #5a5a5a; } .groupe-titre small:last-child { text-align: right; }
+    .groupe-titre[aria-expanded=true] { background: var(--noir); color: white; } .groupe-titre[aria-expanded=true] small { color: #d0d0d0; } .groupe-titre[aria-expanded=true]::after { transform: rotate(135deg); top: calc(50% - 7px); }
+    .fiche { display: flex; align-items: center; border-top: 1px solid #e2e2e2; } .fiche.ligne-selectee { background: #eef6ef; }
+    .fiche > label { display: grid; place-items: center; width: 44px; height: 56px; flex: none; } .fiche input { width: 20px; height: 20px; accent-color: var(--vert); }
+    .fiche > button { flex: 1; min-width: 0; display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 56px; padding: 6px 12px 6px 14px; border: 0; background: none; color: var(--noir); font: 14px/1.4 Tahoma, sans-serif; text-align: left; cursor: pointer; }
+    .fiche > label + button { padding-left: 0; }
+    .fiche strong { font-size: 16px; } .fiche small { display: block; font-size: 13px; color: #5a5a5a; }
+    .fiche em { max-width: 110px; padding: 2px 8px; border-radius: 4px; background: var(--or-bg); color: #6d5000; font-style: normal; font-weight: bold; font-size: 12px; overflow-wrap: anywhere; }
+    .conso-fiche { display: grid; grid-template-columns: minmax(0, 1fr) auto 58px; gap: 0 12px; align-items: center; margin-bottom: 8px; padding: 6px 10px 6px 0; background: white; border: 1px solid #d0d0d0; border-radius: 8px; }
+    .conso-fiche > button:first-child { min-height: 56px; padding: 4px 0 4px 14px; border: 0; background: none; color: var(--noir); font: 13px/1.4 Tahoma, sans-serif; text-align: left; cursor: pointer; }
+    .conso-fiche strong { display: block; font-size: 16px; } .conso-fiche small { font-size: 13px; color: #5a5a5a; } .conso-fiche p { margin: 0; text-align: right; font-size: 12px; color: #5a5a5a; } .conso-fiche p b { display: block; font-size: 21px; color: var(--noir); }
+    .conso-fiche.bas p, .conso-fiche.bas p b { color: #c01d24; } .conso-fiche .conso-btn-moins { width: 58px; height: 52px; font-size: 18px; border-radius: 8px; }
+    .conso-options:not([hidden]) { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 6px 10px; padding-top: 10px; border-top: 1px solid #e2e2e2; }
+    .conso-options label { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; font-size: 14px; } .conso-options input { width: 100px; height: 44px; border: 1px solid #bbb; border-radius: 6px; font-size: 16px; text-align: center; }
+    .conso-options button, .fiche-actions button { min-height: 44px; border: 1px solid #c4c4c4; border-radius: 8px; background: white; color: #222; font: bold 13px Tahoma, sans-serif; cursor: pointer; }
+    #stock-tel, .fiche-actions { display: none; }
     .fiches-vide { padding: 30px 12px; text-align: center; color: #666; }
     .fiches-filtres { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; padding: 12px; background: white; border: 1px solid #d5d5d5; border-radius: 8px; }
     .fiches-filtres label, .fiches-filtres div { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: #5a5a5a; }
@@ -747,22 +760,22 @@
     .cco-ligne.sts-ligne { grid-template-columns:1fr 80px 32px; grid-template-areas:none; }
     .sts-ligne .cco-cell-ref, .sts-ligne .cco-cell-qte, .sts-ligne .cco-cell-suppr { grid-area:auto; min-width:0; }
     #zone-accueil { max-width:1100px; margin:16px auto; padding:0 12px; }
-    #accueil-recherche { width:100%; height:56px; padding:0 18px; border:2px solid #bbb; border-radius:8px; background:#fff; font:18px Tahoma,sans-serif; box-sizing:border-box; }
+    :is(#accueil-recherche, #stock-recherche) { width:100%; height:56px; padding:0 18px; border:2px solid #bbb; border-radius:8px; background:#fff; font:18px Tahoma,sans-serif; box-sizing:border-box; }
     #accueil-salut { margin:0 0 12px; font-size:20px; line-height:1.3; }
     .accueil-barre { position:relative; }
-    #accueil-categories[hidden] { display:none; }
-    #accueil-categories button { border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; font:14px Tahoma,sans-serif; cursor:pointer; }
-    #accueil-categories strong, #accueil-categories small { display:block; } #accueil-categories small { font-size:12px; opacity:.8; }
-    #accueil-categories.tri { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:8px; margin-top:10px; }
+    :is(#accueil-categories, #stock-guide)[hidden] { display:none; }
+    :is(#accueil-categories, #stock-guide) button { border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; font:14px Tahoma,sans-serif; cursor:pointer; }
+    :is(#accueil-categories, #stock-guide) strong, :is(#accueil-categories, #stock-guide) small { display:block; } :is(#accueil-categories, #stock-guide) small { font-size:12px; opacity:.8; }
+    :is(#accueil-categories, #stock-guide).tri { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:8px; margin-top:10px; }
     .tri button { min-height:58px; padding:8px 2px; } .tri button:hover { border-color:var(--rouge); } .tri button:disabled { opacity:.5; cursor:default; border-color:#bbb; }
-    #accueil-categories.tri [aria-pressed=true] { background:var(--noir); border-color:var(--noir); color:#fff; }
-    #accueil-categories.guide { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:20; max-height:min(420px,55vh); overflow-y:auto; padding:6px; border:1px solid #bbb; border-radius:8px; background:#fff; box-shadow:0 10px 28px rgba(0,0,0,.25); }
+    :is(#accueil-categories, #stock-guide).tri [aria-pressed=true] { background:var(--noir); border-color:var(--noir); color:#fff; }
+    :is(#accueil-categories, #stock-guide).guide { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:20; max-height:min(420px,55vh); overflow-y:auto; padding:6px; border:1px solid #bbb; border-radius:8px; background:#fff; box-shadow:0 10px 28px rgba(0,0,0,.25); }
     .guide p { display:flex; align-items:center; gap:10px; min-height:40px; padding:0 10px; font-size:13px; color:#5a5a5a; }
-    #accueil-categories.guide p button { width:44px; min-height:40px; margin-left:-6px; font-size:18px; }
-    #accueil-categories.guide > button { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; min-height:50px; padding:8px 12px; border:0; border-radius:6px; text-align:left; }
-    #accueil-categories.guide > button:hover, #accueil-categories.guide > button:focus-visible { background:#f0f0f0; } .guide strong { font-size:16px; } .guide small { text-align:right; }
-    @media (max-width:400px) { #accueil-categories.tri button { font-size:13px; } }
-    #accueil-recherche:focus { outline:none; border-color:var(--rouge); }
+    :is(#accueil-categories, #stock-guide).guide p button { width:44px; min-height:40px; margin-left:-6px; font-size:18px; }
+    :is(#accueil-categories, #stock-guide).guide > button { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; min-height:50px; padding:8px 12px; border:0; border-radius:6px; text-align:left; }
+    :is(#accueil-categories, #stock-guide).guide > button:hover, :is(#accueil-categories, #stock-guide).guide > button:focus-visible { background:#f0f0f0; } .guide strong { font-size:16px; } .guide small { text-align:right; }
+    @media (max-width:400px) { :is(#accueil-categories, #stock-guide).tri button { font-size:13px; } }
+    :is(#accueil-recherche, #stock-recherche):focus { outline:none; border-color:var(--rouge); }
     #accueil-alertes:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:0 24px; align-items:start; }
     #zone-accueil h3 { margin:22px 0 8px; font-size:16px; color:#333; }
     .accueil-ligne { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:56px; margin-bottom:6px; padding:8px 14px; border:1px solid #ddd; border-radius:6px; background:#fff; color:#222; text-align:left; font:14px Tahoma,sans-serif; cursor:pointer; }
@@ -1770,13 +1783,26 @@
       .plus-menu.ouvert { display: block; }
       .plus-menu button { display: block; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: #222; font: 14px Tahoma, sans-serif; text-align: left; cursor: pointer; }
       .plus-menu button.actif { background: #f0f0f0; font-weight: bold; }
-      #toolbar-profils, #toolbar-toles { flex-wrap: nowrap; padding: 0 12px 8px; }
-      #toolbar-profils > .toolbar-sep, #toolbar-toles > .toolbar-sep, #toolbar-profils .vue-selector, #toolbar-toles .vue-selector,
-      #btn-reset-profils, #btn-reset-toles, #btn-imprimer-profils, #btn-exporter-profils, #btn-imprimer-toles, #btn-exporter-toles, #badge-stock-bas { display: none !important; }
-      #toolbar-profils .btn-action, #toolbar-toles .btn-action { min-height: 44px; }
-      #toolbar-profils .input-recherche, #toolbar-toles .input-recherche { order: 1; flex: 1; min-width: 0; min-height: 44px; font-size: 16px; }
-      .btn-filtrer { order: 2; } .badge-filtre-attente { order: 3; } #btn-sorties-toles { order: 4; } #btn-ajout-profil, #btn-ajout-tole-tab { order: 5; min-width: 44px; font-size: 20px; }
-      .btn-filtrer.actif { background: var(--noir); color: white; }
+      #toolbar-profils, #toolbar-toles, #toolbar-consommables { display: none !important; }
+      #stock-tel:not([hidden]) { display: block; padding: 0 12px 8px; }
+      #stock-recherche { height: 52px; padding: 0 48px 0 16px; font-size: 17px; } #stock-recherche::-webkit-search-cancel-button { display: none; }
+      #stock-vider { position: absolute; right: 4px; top: 4px; width: 44px; height: 44px; border: 0; background: none; color: #555; font-size: 17px; cursor: pointer; }
+      .stock-puces-ligne { display: flex; gap: 8px; margin-top: 8px; } #stock-puces { display: flex; flex: 1; min-width: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+      #stock-puces button { flex: none; min-height: 42px; padding: 0 13px; border: 1px solid #c4c4c4; border-radius: 8px; background: white; color: #222; font: 14px Tahoma, sans-serif; cursor: pointer; }
+      #stock-puces [aria-pressed=true] { border-color: var(--rouge); background: #fdeeee; color: #a3161c; font-weight: bold; }
+      #stock-ajouter { width: 44px; min-height: 42px; flex: none; border: 0; border-radius: 8px; background: var(--rouge); color: white; font-size: 22px; cursor: pointer; }
+      .fiche-tel { align-items: flex-end; padding: env(safe-area-inset-top, 0px) 0 0; }
+      .fiche-tel .modale { width: 100%; max-width: 100%; border-radius: 12px 12px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+      .fiche-tel .modale-titre { margin-bottom: 10px; font: bold 22px Tahoma, sans-serif; letter-spacing: 0; text-transform: none; } .fiche-tel .modale-titre small { display: block; margin-top: 2px; font-size: 14px; font-weight: normal; color: #5a5a5a; }
+      .fiche-tel .modale > .fiche-infos { grid-template-columns: 1fr 1fr; } .fiche-tel .fiche-info-label { font-size: 12px; color: #5a5a5a; text-transform: none; letter-spacing: 0; } .fiche-tel .fiche-info-val { font-size: 15px; overflow-wrap: anywhere; }
+      .fiche-courte .modale > .fiche-infos > .fiche-info-item:not(.cle), .fiche-courte #dprofil-toggle-schema, .fiche-courte #dprofil-schema, .fiche-courte #dprofil-historique, .fiche-courte #dtole-historique { display: none !important; }
+      .fiche-courte .cle .fiche-info-val { font-size: 17px; }
+      .fiche-courte.fiche-saisie .modale > .fiche-infos { display: none; }
+      #stock-tel:not([hidden]) ~ .zone-tableau .pied-tableau { display: none !important; }
+      .fiche-tel .modale-footer .btn-modale { flex-basis: calc(50% - 4px); }
+      .fiche-tel .modale-footer { margin-top: 12px; gap: 8px; } .fiche-tel .modale-footer .btn-modale { min-height: 46px; border-radius: 8px; }
+      .fiche-tel :is(#dprofil-btn-utiliser, #dprofil-btn-demander, #dprofil-btn-valider, #dprofil-btn-enregistrer, #dtole-btn-sortie, #dtole-btn-valider) { order: -1; flex: 1 1 100%; min-height: 54px; font-size: 17px; }
+      .fiche-tel:not(.fiche-saisie) .fiche-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
       .pc-seul { display: none; } .tel-seul { display: block; }
       .app-version { display: none; }
       .pied-tableau { padding: 0 12px 16px; }
@@ -2059,10 +2085,22 @@
       <div id="plus-menu" class="plus-menu">
         <button class="sous-onglet" data-onglet="plan">Plan du stock</button>
         <button class="sous-onglet" data-onglet="archivees" data-require="can_validate">Archives</button>
+        <button type="button" class="tel-seul" data-filtrer>Filtrer et trier</button>
+        <button type="button" class="tel-seul" data-relais="sorties" data-require="can_edit">Sortir plusieurs tôles</button>
         <button type="button" class="tel-seul" data-relais="imprimer">Imprimer la liste</button>
         <button type="button" class="tel-seul" data-relais="exporter">Exporter en CSV</button>
       </div>
     </div>
+  </div>
+
+  <!-- ── RECHERCHE ET FILTRES RAPIDES (téléphone) ─────────────── -->
+  <div class="toolbar" id="stock-tel" hidden>
+    <div class="accueil-barre">
+      <input type="search" id="stock-recherche" aria-label="Chercher dans le stock" autocomplete="off" enterkeyhint="search">
+      <button type="button" id="stock-vider" aria-label="Effacer la recherche" hidden>✕</button>
+      <div id="stock-guide" role="group" aria-label="Catégories du stock" hidden></div>
+    </div>
+    <div class="stock-puces-ligne"><div id="stock-puces" role="group" aria-label="Filtres rapides"></div><button type="button" id="stock-ajouter" data-require="can_add">+</button></div>
   </div>
 
   <!-- ── TOOLBAR PROFILÉS ─────────────────────────────────────── -->
@@ -2075,7 +2113,6 @@
     <div class="toolbar-sep"></div>
     <button id="btn-reset-profils" class="btn-action btn-gris" title="Réinitialiser les filtres">✕ Réinitialiser</button>
     <input id="p-recherche" class="input-recherche" type="text" placeholder="🔍 Rechercher…" autocomplete="off">
-    <button type="button" class="btn-action btn-gris tel-seul btn-filtrer" aria-expanded="false">Filtrer</button>
     <div class="tb-break" aria-hidden="true"></div>
     <div class="vue-selector" style="margin-left:auto">
       <button id="btn-vue-essentiel"   class="btn-vue" title="Colonnes essentielles">Essentiel</button>
@@ -2100,7 +2137,6 @@
       <button onclick="window._clearFiltreAttente()" title="Effacer le filtre">✕</button>
     </div>
     <input id="t-recherche" class="input-recherche" type="text" placeholder="🔍 Rechercher…" autocomplete="off">
-    <button type="button" class="btn-action btn-gris tel-seul btn-filtrer" aria-expanded="false">Filtrer</button>
     <div class="tb-break" aria-hidden="true"></div>
     <div id="badge-stock-bas" class="badge-stock-bas" style="display:none">
       ⚠ <span class="stock-bas-nb">0</span> épaisseur(s) sous le seuil surface
@@ -3264,7 +3300,7 @@
       <div class="modale-footer">
         <button class="btn-modale btn-modale-gris" onclick="document.getElementById('m-detail-tole').classList.remove('open')">Fermer</button>
         <button id="dtole-btn-modifier" class="btn-modale btn-modale-vert" style="display:none">Modifier</button>
-        <button id="dtole-btn-sortie"   class="btn-modale btn-modale-rouge" style="display:none">Sortie chantier</button>
+        <button id="dtole-btn-sortie"   class="btn-modale btn-modale-rouge" style="display:none">Sortir</button>
         <button id="dtole-btn-refuser"  class="btn-modale btn-modale-gris"    style="display:none">✘ Refuser</button>
         <button id="dtole-btn-valider"  class="btn-modale btn-modale-valider" style="display:none">✔ Valider</button>
       </div>
@@ -3409,7 +3445,7 @@
       <div class="modale-footer">
         <button id="dprofil-btn-fermer"      class="btn-modale btn-modale-gris"    onclick="document.getElementById('m-detail-profil').classList.remove('open')">Fermer</button>
         <button id="dprofil-btn-modifier"    class="btn-modale btn-modale-vert"    style="display:none">Modifier</button>
-        <button id="dprofil-btn-utiliser"    class="btn-modale btn-modale-rouge"   style="display:none">Utiliser</button>
+        <button id="dprofil-btn-utiliser"    class="btn-modale btn-modale-rouge"   style="display:none">Sortir</button>
         <button id="dprofil-btn-demander"    class="btn-modale btn-modale-bleu"    style="display:none">Demander</button>
         <button id="dprofil-btn-annuler"     class="btn-modale btn-modale-gris"    style="display:none">Annuler</button>
         <button id="dprofil-btn-enregistrer" class="btn-modale btn-modale-vert"    style="display:none">Enregistrer</button>
@@ -3834,7 +3870,7 @@
   <script src="../js/profils-utils.js?v=20260422"></script>
   <script src="../js/comptes.js?v=20260505"></script>
   <script src="../js/calculs-stock.js?v=20261226"></script>
-  <script src="../js/stock.js?v=20261236"></script>
+  <script src="../js/stock.js?v=20261237"></script>
 
 </body>
 </html>
