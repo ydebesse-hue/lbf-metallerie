@@ -169,6 +169,11 @@
 
     .msg-erreur.visible { display: block; }
 
+    .lien-oubli { display: block; width: 100%; min-height: 40px; margin-top: 6px; border: 0; background: none; color: #555; font: 13px Tahoma, sans-serif; text-decoration: underline; cursor: pointer; }
+    .lien-oubli:hover { color: var(--rouge); } .lien-oubli:disabled { opacity: .5; cursor: default; }
+    .msg-info { display: none; margin-top: 8px; padding: 10px 12px; border-left: 3px solid #2d5f32; border-radius: 3px; background: #edf5ee; color: #234a28; font-size: 13px; line-height: 1.45; }
+    .msg-info.visible { display: block; }
+
     /* Lien consultation */
     .lien-consultation {
       display: block;
@@ -326,8 +331,11 @@
       SE CONNECTER
     </button>
 
-    <!-- Message d'erreur -->
+    <button type="button" class="lien-oubli" id="btn-oubli" onclick="motDePasseOublie()">Mot de passe oublié ?</button>
+
+    <!-- Messages -->
     <div class="msg-erreur" id="msg-erreur" role="alert" aria-live="polite"></div>
+    <div class="msg-info" id="msg-info" role="status" aria-live="polite"></div>
 
     <!-- Lien consultation anonyme -->
     <a class="lien-consultation" href="views/stock.html" id="lien-consultation" onclick="clicConsultation(event)">
@@ -511,7 +519,7 @@
       if (error) {
         btn.disabled = false;
         btn.textContent = 'Confirmer';
-        erEl.textContent = "Ce lien a expiré ou a déjà été utilisé. Demandez à un administrateur de vous renvoyer une invitation.";
+        erEl.textContent = "Ce lien a expiré ou a déjà été utilisé. Refaites « Mot de passe oublié ? » depuis la page de connexion, ou contactez un administrateur.";
         erEl.classList.add('visible');
         return;
       }
@@ -537,7 +545,7 @@
 
       if (_erreurAuth) {
         const msgErreur = document.getElementById('msg-erreur');
-        msgErreur.textContent = "Ce lien a expiré ou a déjà été utilisé. Demandez à un administrateur de vous renvoyer une invitation.";
+        msgErreur.textContent = "Ce lien a expiré ou a déjà été utilisé. Refaites « Mot de passe oublié ? » depuis la page de connexion, ou contactez un administrateur.";
         msgErreur.classList.add('visible');
         history.replaceState(null, '', window.location.pathname);
         return;
@@ -571,7 +579,7 @@
 
     // ─── Entrée au clavier (touche Entrée) ──────────────
     document.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') tentativeLogin();
+      if (e.key === 'Enter' && e.target.matches('#inp-identifiant, #inp-mdp')) tentativeLogin();
     });
 
     // ─── Tentative de connexion ──────────────────────────
@@ -581,8 +589,9 @@
       const identif   = document.getElementById('inp-identifiant').value.trim();
       const mdp       = document.getElementById('inp-mdp').value;
 
-      // Reset erreur
+      // Reset messages
       msgErreur.classList.remove('visible');
+      document.getElementById('msg-info').classList.remove('visible');
 
       // Validation basique
       if (!identif || !mdp) {
@@ -617,6 +626,43 @@
           document.getElementById('inp-identifiant').focus();
         }
       }
+    }
+
+    // ─── Mot de passe oublié : envoi du lien de réinitialisation ──
+    async function motDePasseOublie() {
+      const btn   = document.getElementById('btn-oubli');
+      const info  = document.getElementById('msg-info');
+      const champ = document.getElementById('inp-identifiant');
+      const email = champ.value.trim();
+      document.getElementById('msg-erreur').classList.remove('visible');
+      info.classList.remove('visible');
+
+      if (!email || !champ.checkValidity()) {
+        afficherErreur('Tapez d\'abord votre email ci-dessus, puis touchez « Mot de passe oublié ? ».');
+        champ.focus();
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Envoi…';
+      let erreur;
+      try {
+        ({ error: erreur } = await window.SB.client.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin + window.location.pathname,
+        }));
+      } catch (e) { erreur = e; }
+      btn.disabled = false;
+      btn.textContent = 'Mot de passe oublié ?';
+
+      if (erreur) {
+        afficherErreur(erreur.status === 429
+          ? 'Trop de demandes. Attendez un peu avant de réessayer.'
+          : 'Le mail n\'a pas pu être envoyé. Réessayez ou contactez l\'administrateur.');
+        return;
+      }
+      // Même message que le compte existe ou non
+      info.textContent = `Si un compte existe pour ${email}, un mail vient de partir. Ouvrez-le pour choisir un nouveau mot de passe. Pensez à regarder les indésirables.`;
+      info.classList.add('visible');
     }
 
     // ─── Accès consultation anonyme ─────────────────────
