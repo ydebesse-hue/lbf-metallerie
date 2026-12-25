@@ -865,20 +865,50 @@ const Stock = (() => {
 
   const _LIBELLES_RECHERCHE = { zone: 'Zones', profil: 'Profilés', tole: 'Tôles', consommable: 'Consommables' };
 
+  let _categorieAccueil = '';   // catégorie choisie pour trier les résultats de la recherche
+
+  function _rendreSalut() {
+    const nom = Auth.getSession()?.nomComplet || '';
+    document.getElementById('accueil-salut').textContent =
+      `${new Date().getHours() < 18 ? 'Bonjour' : 'Bonsoir'}${nom && !nom.includes('@') ? ` ${nom}` : ''}, que cherchez-vous ?`;
+  }
+
+  /** Profilés / Tôles / Consommables : sans recherche ouvre la liste, avec une recherche ne garde que cette catégorie. */
+  function _rendreCategories(elements, enRecherche) {
+    document.getElementById('accueil-categories').innerHTML = [['profil', 'Profilés'], ['tole', 'Tôles'], ['consommable', 'Consommables']]
+      .filter(([type]) => type !== 'consommable' || Auth.hasRight('can_edit'))
+      .map(([type, nom]) => {
+        const n = elements.filter(e => e.type === type).length;
+        const detail = enRecherche ? `${n} trouvé${type === 'tole' ? 'e' : ''}${n > 1 ? 's' : ''}` : 'Voir la liste';
+        return `<button type="button" data-accueil="categorie" data-id="${type}"${enRecherche ? ` aria-pressed="${_categorieAccueil === type}"${n ? '' : ' disabled'}` : ''}><strong>${nom}</strong><small>${detail}</small></button>`;
+      }).join('');
+  }
+
+  function _choisirCategorie(type) {
+    if (!document.getElementById('accueil-recherche').value.trim())
+      return _basculerOnglet({ profil: 'profils', tole: 'toles', consommable: 'consommables' }[type]);
+    _categorieAccueil = _categorieAccueil === type ? '' : type;
+    _rendreRecherche();
+  }
+
   function _rendreRecherche() {
     const z = document.getElementById('accueil-resultats');
     const requete = document.getElementById('accueil-recherche').value.trim();
     document.getElementById('accueil-alertes').hidden = !!requete;
-    if (!requete) { z.innerHTML = ''; return; }
-    const trouves = CalculsStock.chercher(_indexRecherche(), requete);
+    if (!requete) { _categorieAccueil = ''; z.innerHTML = ''; _rendreCategories([], false); return; }
+    let trouves = CalculsStock.chercher(_indexRecherche(), requete);
+    if (!trouves.some(e => e.type === _categorieAccueil)) _categorieAccueil = '';
+    _rendreCategories(trouves, true);
+    if (_categorieAccueil) trouves = trouves.filter(e => e.type === _categorieAccueil);
+    const max = _categorieAccueil ? 100 : _MAX_RESULTATS;
     if (!trouves.length) { z.innerHTML = `<p class="accueil-vide">Rien en stock pour « ${_e(requete)} »</p>`; return; }
     z.innerHTML = Object.entries(_LIBELLES_RECHERCHE).map(([type, libelle]) => {
       const groupe = trouves.filter(e => e.type === type);
       if (!groupe.length) return '';
-      const reste = groupe.length - _MAX_RESULTATS;
-      return `<h3>${libelle} (${groupe.length})</h3>${groupe.slice(0, _MAX_RESULTATS).map(e => _ligneAccueil({
+      const reste = groupe.length - max;
+      return `<h3>${libelle} (${groupe.length})</h3>${groupe.slice(0, max).map(e => _ligneAccueil({
         titre: e.titre, detail: e.detail, droite: ['profil', 'tole'].includes(type) ? e.id : '', action: type, id: e.id,
-      })).join('')}${reste > 0 ? `<p class="accueil-vide">et ${reste} autre${reste > 1 ? 's' : ''} : précisez la recherche</p>` : ''}`;
+      })).join('')}${reste > 0 ? `<p class="accueil-vide">et ${reste} autre${reste > 1 ? 's' : ''} : ${_categorieAccueil ? 'précisez la recherche' : `touchez « ${libelle} » en haut pour tout voir`}</p>` : ''}`;
     }).join('');
   }
 
@@ -924,6 +954,7 @@ const Stock = (() => {
     z.innerHTML = sections.filter(([, l]) => l.length).map(([titre, lignes]) =>
       `<section><h3>${titre} (${lignes.length})</h3>${lignes.join('')}</section>`).join('')
       || '<p class="accueil-vide">Aucune alerte : rien à valider, rien sous les seuils.</p>';
+    _rendreSalut();
     _rendreRecherche();
   }
 
@@ -937,6 +968,7 @@ const Stock = (() => {
         case 'profil':       return ouvrirDetailProfil(id);
         case 'tole':         return ouvrirDetailTole(id);
         case 'debit':        return void (window.location.href = `bibliotheque.html?debit=${encodeURIComponent(id)}`);
+        case 'categorie':    return _choisirCategorie(id);
         case 'attente':      return _traiterAttente();
         case 'mes-demandes': return _ouvrirMesDemandes();
         case 'zone':         return _ouvrirZone(_racks.find(r => r.id === id));
