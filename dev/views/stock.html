@@ -752,6 +752,9 @@
     .cco-ligne select, .cco-ligne input { width:100%; padding:6px 8px; border:1px solid var(--gris-bord); border-radius:3px; font-family:Tahoma; font-size:13px; box-sizing:border-box; }
     .cco-cell-ref select.cco-categorie { margin-bottom:4px; }
     .cco-nouv-ligne1 { display:flex; gap:4px; }
+    .conso-cat-nouvelle { flex:1 1 100%; width:100%; margin-top:4px; border:2px solid var(--vert) !important; }
+    .cco-nouv-ligne1 { flex-wrap:wrap; } .cco-nouv-ligne1 .conso-cat-nouvelle { margin-top:0; } .cco-nouv-ligne1:has(.conso-cat-nouvelle) .cco-nouv-categorie { flex:1 1 100%; }
+    .conso-badge-cat { background:#ececec; color:#444; }
     .cco-nouv-categorie { flex:0 0 110px; width:110px; }
     .cco-nouv-reference { flex:1 1 auto; width:auto; min-width:0; }
     .cco-btn-suppr { background:none; border:none; color:var(--rouge); cursor:pointer; font-size:15px; padding:2px 4px; }
@@ -2157,12 +2160,7 @@
   <div class="toolbar" id="toolbar-consommables" style="display:none">
     <button id="btn-commande-consommables" class="btn-action btn-rouge" data-require="can_add" title="Enregistrer un achat portant sur plusieurs références">🛒 Commande</button>
     <div class="toolbar-sep"></div>
-    <div class="conso-filtre-cat">
-      <button class="conso-cat-btn actif" data-conso-cat="">Tous</button>
-      <button class="conso-cat-btn" data-conso-cat="Plasma">Plasma</button>
-      <button class="conso-cat-btn" data-conso-cat="Finitions">Finitions</button>
-      <button class="conso-cat-btn" data-conso-cat="Soudure">Soudure</button>
-    </div>
+    <div class="conso-filtre-cat"></div>
     <input id="conso-recherche" class="input-recherche" type="text" placeholder="🔍 Rechercher…" autocomplete="off">
     <div id="badge-conso-bas" class="badge-stock-bas" style="display:none">
       ⚠ <span class="conso-bas-nb">0</span> sous le seuil d'alerte
@@ -2731,11 +2729,7 @@
       <div class="form-cols2">
         <div class="fr">
           <label>Catégorie <span style="color:var(--rouge)">*</span></label>
-          <select id="conso-categorie">
-            <option value="Plasma">Plasma</option>
-            <option value="Finitions">Finitions</option>
-            <option value="Soudure">Soudure</option>
-          </select>
+          <select id="conso-categorie"></select>
         </div>
         <div class="fr conso-autocomplete-zone">
           <label>Référence</label>
@@ -3870,7 +3864,7 @@
   <script src="../js/profils-utils.js?v=20260422"></script>
   <script src="../js/comptes.js?v=20260505"></script>
   <script src="../js/calculs-stock.js?v=20261226"></script>
-  <script src="../js/stock.js?v=20261238"></script>
+  <script src="../js/stock.js?v=20261239"></script>
 
 </body>
 </html>

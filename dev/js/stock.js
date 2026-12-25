@@ -1109,7 +1109,7 @@ const Stock = (() => {
         + _famillesAccueil(_categorieAccueil).map(([cle, nom, detail]) => bouton('famille', cle, nom, detail)).join('');
     } else {
       z.innerHTML = '<p>Que cherchez-vous ?</p>' + types.map(t => bouton('categorie', t, _CATEGORIES_ACCUEIL[t].nom,
-        { profil: 'IPE, HEA, tubes, cornières…', tole: 'épaisseur, puis type', consommable: 'plasma, soudure, finitions' }[t])).join('');
+        { profil: 'IPE, HEA, tubes, cornières…', tole: 'épaisseur, puis type', consommable: 'plasma, soudure…' }[t])).join('');
     }
   }
 
@@ -9447,7 +9447,7 @@ ${hasT ? `
   let _consoTriDir = 'asc';
 
   function _consoCatClasse(cat) {
-    return 'cat-' + (cat || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    return 'cat-' + (cat || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-');
   }
 
   function _consoMouvementsDe(id) {
@@ -9601,6 +9601,9 @@ ${hasT ? `
     const wrap = document.getElementById('conso-tableau-wrap');
     if (!wrap) return;
 
+    if (_consoFiltreCat && !_consommables.some(c => c.categorie === _consoFiltreCat)) _consoFiltreCat = '';
+    document.querySelector('.conso-filtre-cat').innerHTML = ['', ..._categoriesConso()].map(c =>
+      `<button class="conso-cat-btn${c === _consoFiltreCat ? ' actif' : ''}" data-conso-cat="${_e(c)}">${_e(c || 'Tous')}</button>`).join('');
     const lignes = _consommablesFiltresTries();
     _majBarreTel();
     if (_telephone.matches) {
@@ -9731,7 +9734,9 @@ ${hasT ? `
 
     document.getElementById('conso-modale-titre').textContent = c ? 'Modifier le consommable' : 'Ajouter un consommable';
     document.getElementById('conso-id').value          = c ? c.id : '';
-    document.getElementById('conso-categorie').value    = c ? c.categorie    : 'Plasma';
+    const selCategorie = document.getElementById('conso-categorie');
+    selCategorie.innerHTML = _htmlOptionsCategories(c ? c.categorie : 'Plasma');
+    _majChampCategorie(selCategorie);
     document.getElementById('conso-reference').value    = c ? (c.reference || '') : '';
     document.getElementById('conso-description').value  = c ? c.description  : '';
     document.getElementById('conso-qte').value          = c ? c.qte          : 0;
@@ -9749,12 +9754,13 @@ ${hasT ? `
 
   async function _enregistrerConsommable() {
     const id          = document.getElementById('conso-id').value.trim();
-    const categorie   = document.getElementById('conso-categorie').value;
+    const categorie   = _lireCategorie(document.getElementById('conso-categorie'));
     const reference   = document.getElementById('conso-reference').value.trim() || null;
     const description = document.getElementById('conso-description').value.trim();
     const qte         = parseInt(document.getElementById('conso-qte').value, 10) || 0;
     const seuil       = parseInt(document.getElementById('conso-seuil').value, 10) || 0;
 
+    if (!categorie) { _notif('Donnez un nom à la nouvelle catégorie', 'erreur'); return; }
     if (!description) { _notif('La description est obligatoire', 'erreur'); return; }
 
     const data = { categorie, reference, description, qte, seuil_alerte: seuil };
@@ -9848,7 +9854,38 @@ ${hasT ? `
 
   /* ── Commande (achat multi-références) ─────────────────────────── */
 
-  const _CONSO_CATEGORIES = ['Plasma', 'Finitions', 'Soudure'];
+  /** Catégories de départ, puis celles créées à l'ajout d'une référence. */
+  function _categoriesConso() {
+    const base = ['Plasma', 'Finitions', 'Soudure'];
+    const autres = new Set([..._consommables, ..._ccoPending].map(c => c.categorie).filter(c => c && !base.includes(c)));
+    return [...base, ...[...autres].sort((a, b) => a.localeCompare(b, 'fr'))];
+  }
+
+  const _NOUVELLE_CATEGORIE = '__nouvelle__';
+
+  const _htmlOptionsCategories = (choisie = '') => _categoriesConso().map(c => `<option value="${_e(c)}"${c === choisie ? ' selected' : ''}>${_e(c)}</option>`).join('')
+    + `<option value="${_NOUVELLE_CATEGORIE}">+ Nouvelle catégorie…</option>`;
+
+  /** Affiche ou retire le champ de saisie d'une nouvelle catégorie, sous la liste. */
+  function _majChampCategorie(select) {
+    let champ = select.parentElement.querySelector('.conso-cat-nouvelle');
+    if (select.value !== _NOUVELLE_CATEGORIE) return champ?.remove();
+    if (champ) return;
+    champ = Object.assign(document.createElement('input'), { type: 'text', className: 'conso-cat-nouvelle', maxLength: 40, placeholder: 'Nom de la catégorie *' });
+    champ.setAttribute('aria-label', 'Nom de la nouvelle catégorie');
+    select.after(champ);
+    champ.focus();
+  }
+
+  /** Catégorie choisie ou saisie ; une catégorie déjà existante n'est pas créée en double. */
+  function _lireCategorie(select) {
+    if (!select) return '';
+    if (select.value !== _NOUVELLE_CATEGORIE) return select.value;
+    const nom = (select.parentElement.querySelector('.conso-cat-nouvelle')?.value || '').trim().replace(/\s+/g, ' ');
+    const cle = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return _categoriesConso().find(c => cle(c) === cle(nom)) || nom.charAt(0).toUpperCase() + nom.slice(1);
+  }
+
 
   // Nouvelles références saisies dans la commande en cours (pas encore en base) —
   // proposées dans la liste de choix des autres lignes le temps de la saisie.
@@ -9887,7 +9924,7 @@ ${hasT ? `
 
   /** Crée/actualise l'entrée "en attente" associée à une ligne en mode nouvelle référence. */
   function _ccoMajPending(tr) {
-    const categorie   = tr.querySelector('.cco-nouv-categorie')?.value || '';
+    const categorie   = _lireCategorie(tr.querySelector('.cco-nouv-categorie'));
     const reference   = tr.querySelector('.cco-nouv-reference')?.value.trim() || '';
     const description = tr.querySelector('.cco-nouv-description')?.value.trim() || '';
 
@@ -9921,7 +9958,7 @@ ${hasT ? `
         <div style="display:flex;flex-direction:column;gap:4px">
           <div class="cco-nouv-ligne1">
             <select class="cco-nouv-categorie">
-              ${_CONSO_CATEGORIES.map(c => `<option value="${_e(c)}">${_e(c)}</option>`).join('')}
+              ${_htmlOptionsCategories()}
             </select>
             <input type="text" class="cco-nouv-reference" placeholder="Référence">
           </div>
@@ -9934,7 +9971,7 @@ ${hasT ? `
       <label class="cco-mobile-label">Référence</label>
       <select class="cco-categorie">
         <option value="">— Type de produit —</option>
-        ${_CONSO_CATEGORIES.map(c => `<option value="${_e(c)}">${_e(c)}</option>`).join('')}
+        ${_categoriesConso().map(c => `<option value="${_e(c)}">${_e(c)}</option>`).join('')}
       </select>
       <select class="cco-select">${_htmlOptionsConsommables()}</select>
       <button type="button" class="cco-btn-toggle-mode" data-mode-cible="nouveau">+ Nouvelle référence</button>
@@ -10006,7 +10043,7 @@ ${hasT ? `
       if (cell?.dataset.mode === 'nouveau') {
         return {
           ...base, nouveau: true, pendingId: tr.dataset.pendingId || null,
-          categorie:   tr.querySelector('.cco-nouv-categorie')?.value || '',
+          categorie:   _lireCategorie(tr.querySelector('.cco-nouv-categorie')),
           reference:   tr.querySelector('.cco-nouv-reference')?.value.trim() || null,
           description: tr.querySelector('.cco-nouv-description')?.value.trim() || '',
         };
@@ -10029,6 +10066,7 @@ ${hasT ? `
       erEl.textContent = 'Sélectionnez une référence (ou renseignez la description de la nouvelle) pour chaque ligne.';
       erEl.classList.add('visible'); return;
     }
+    if (lignes.some(l => l.nouveau && !l.categorie)) { erEl.textContent = 'Donnez un nom à la nouvelle catégorie.'; erEl.classList.add('visible'); return; }
     if (lignes.some(l => !l.qte || l.qte <= 0)) { erEl.textContent = 'Quantité invalide sur une des lignes.'; erEl.classList.add('visible'); return; }
     if (lignes.some(l => isNaN(l.prix) || l.prix < 0)) { erEl.textContent = 'Prix unitaire invalide sur une des lignes.'; erEl.classList.add('visible'); return; }
 
@@ -10276,11 +10314,11 @@ ${hasT ? `
       if (btnMode) _basculerModeLigneCommande(btnMode.closest('.cco-ligne'), btnMode.dataset.modeCible);
     });
     document.getElementById('cco-lignes-tbody')?.addEventListener('input', e => {
-      if (!e.target.matches('.cco-nouv-reference, .cco-nouv-description, .cco-nouv-categorie')) return;
+      if (!e.target.matches('.cco-nouv-reference, .cco-nouv-description, .cco-nouv-categorie, .conso-cat-nouvelle')) return;
       _ccoMajPending(e.target.closest('.cco-ligne'));
     });
     document.getElementById('cco-lignes-tbody')?.addEventListener('change', e => {
-      if (e.target.matches('.cco-nouv-categorie')) { _ccoMajPending(e.target.closest('.cco-ligne')); return; }
+      if (e.target.matches('.cco-nouv-categorie')) { _majChampCategorie(e.target); _ccoMajPending(e.target.closest('.cco-ligne')); return; }
       if (e.target.matches('.cco-categorie')) {
         const sel = e.target.closest('.cco-cell-ref')?.querySelector('.cco-select');
         if (sel) sel.innerHTML = _htmlOptionsConsommables('', e.target.value);
@@ -10299,13 +10337,13 @@ ${hasT ? `
     document.querySelector('#m-conso-commande .btn-soumettre-commande')?.addEventListener('click', _enregistrerCommande);
     document.querySelector('#m-conso-consommation .btn-soumettre-consommation')?.addEventListener('click', _enregistrerConsommation);
 
-    document.querySelectorAll('.conso-cat-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        _consoFiltreCat = btn.dataset.consoCat;
-        document.querySelectorAll('.conso-cat-btn').forEach(b => b.classList.toggle('actif', b === btn));
-        _rendreConsommables();
-      });
+    document.querySelector('.conso-filtre-cat')?.addEventListener('click', e => {
+      const btn = e.target.closest('.conso-cat-btn');
+      if (!btn) return;
+      _consoFiltreCat = btn.dataset.consoCat;
+      _rendreConsommables();
     });
+    document.getElementById('conso-categorie')?.addEventListener('change', e => _majChampCategorie(e.target));
 
     document.getElementById('conso-recherche')?.addEventListener('input', e => {
       _consoRecherche = e.target.value;
