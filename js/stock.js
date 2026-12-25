@@ -873,7 +873,7 @@ const Stock = (() => {
       `${new Date().getHours() < 18 ? 'Bonjour' : 'Bonsoir'}${nom && !nom.includes('@') ? ` ${nom}` : ''}, bienvenue dans votre stock.`;
   }
 
-  let _familleAccueil = '';   // famille de profilés choisie (IPE…), avant la section
+  let _familleAccueil = '';   // famille choisie : IPE… avant la section, ou épaisseur avant le type de tôle
   let _guideOuvert = false;   // liste de choix sous la barre de recherche
 
   const _CATEGORIES_ACCUEIL = {
@@ -903,7 +903,16 @@ const Stock = (() => {
       .map(([d, x]) => [d, `${famille} ${d}`, `${x.nb} barre${x.nb > 1 ? 's' : ''} · ${x.m.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} m`]);
   }
 
-  /** Liste ouverte au clic dans la barre : la catégorie, sa famille, puis la section pour un profilé. Pendant la saisie : tri des résultats. */
+  /** Types en stock pour une épaisseur de tôle : [type, libellé, nombre et surface]. */
+  function _typesAccueil(epaisseur) {
+    const n = new Map();
+    _data.barres.filter(b => b.categorie === 'tole' && String(b.epaisseur_mm) === epaisseur && b.type_tole && b.statut !== 'archivee' && b.statut !== 'refuse')
+      .forEach(b => { const x = n.get(b.type_tole) || { nb: 0, m2: 0 }, q = b.quantite || 1; x.nb += q; x.m2 += _surfaceTole(b) * q; n.set(b.type_tole, x); });
+    return [...n].map(([t, x]) => [t, `${epaisseur} mm ${_LABEL_TYPE_TOLE[t] || t}`, `${x.nb} tôle${x.nb > 1 ? 's' : ''} · ${x.m2.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} m²`])
+      .sort((a, b) => a[1].localeCompare(b[1], 'fr'));
+  }
+
+  /** Liste ouverte au clic dans la barre : la catégorie, sa famille, puis la section (profilé) ou le type (tôle). Pendant la saisie : tri des résultats. */
   function _rendreCategories(trouves) {
     const z = document.getElementById('accueil-categories');
     const types = Object.keys(_CATEGORIES_ACCUEIL).filter(t => t !== 'consommable' || Auth.hasRight('can_edit'));
@@ -920,16 +929,17 @@ const Stock = (() => {
           ` aria-pressed="${_categorieAccueil === t}"${n ? '' : ' disabled'}`);
       }).join('');
     } else if (_familleAccueil) {
-      z.innerHTML = `<p><button type="button" data-accueil="retour-famille" data-id="" aria-label="Revenir aux profils">←</button>Quelle section ?</p>`
-        + bouton('section', '', `Tous les ${_familleAccueil}`, _famillesAccueil('profil').find(([cle]) => cle === _familleAccueil)?.[2])
-        + _sectionsAccueil(_familleAccueil).map(([cle, nom, detail]) => bouton('section', cle, nom, detail)).join('');
+      const tole = _categorieAccueil === 'tole';
+      z.innerHTML = `<p><button type="button" data-accueil="retour-famille" data-id="" aria-label="Revenir au choix précédent">←</button>${tole ? 'Quel type ?' : 'Quelle section ?'}</p>`
+        + bouton('section', '', tole ? `Toutes les ${_familleAccueil} mm` : `Tous les ${_familleAccueil}`, _famillesAccueil(_categorieAccueil).find(([cle]) => cle === _familleAccueil)?.[2])
+        + (tole ? _typesAccueil : _sectionsAccueil)(_familleAccueil).map(([cle, nom, detail]) => bouton('section', cle, nom, detail)).join('');
     } else if (cat) {
       z.innerHTML = `<p><button type="button" data-accueil="categorie" data-id="" aria-label="Revenir au choix">←</button>${cat.choix}</p>`
         + bouton('famille', '', cat.tous)
         + _famillesAccueil(_categorieAccueil).map(([cle, nom, detail]) => bouton('famille', cle, nom, detail)).join('');
     } else {
       z.innerHTML = '<p>Que cherchez-vous ?</p>' + types.map(t => bouton('categorie', t, _CATEGORIES_ACCUEIL[t].nom,
-        { profil: 'IPE, HEA, tubes, cornières…', tole: 'par épaisseur', consommable: 'plasma, soudure, finitions' }[t])).join('');
+        { profil: 'IPE, HEA, tubes, cornières…', tole: 'épaisseur, puis type', consommable: 'plasma, soudure, finitions' }[t])).join('');
     }
   }
 
@@ -941,7 +951,7 @@ const Stock = (() => {
 
   /** Ouvre la liste du stock sur la famille choisie. */
   function _choisirFamille(cle, section = null) {
-    if (_categorieAccueil === 'profil' && cle && section === null) {
+    if (_categorieAccueil !== 'consommable' && cle && section === null) {
       _familleAccueil = cle;
       _rendreRecherche();
       document.getElementById('accueil-categories').scrollTop = 0;
@@ -958,7 +968,7 @@ const Stock = (() => {
       return _rendreConsommables();
     }
     (type === 'profil' ? _filtresP.type : _filtresT.epaisseur).add(cle);
-    if (section) _filtresP.desig.add(section);
+    if (section) (type === 'profil' ? _filtresP.desig : _filtresT.type).add(section);
     _filtrer();
   }
 
