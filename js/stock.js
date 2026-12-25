@@ -852,6 +852,16 @@ const Stock = (() => {
   const _nomGroupe = b => b.categorie === 'profil' ? _libelleElement(b) : `${b.epaisseur_mm} mm ${_LABEL_TYPE_TOLE[b.type_tole] || b.type_tole || ''}`.trim();
   const _fr = (v, dec = 1) => v.toLocaleString('fr-FR', { maximumFractionDigits: dec });
 
+  /** Date du dernier changement dans tout l'onglet (entrée, modification, sortie), même si la liste est filtrée. */
+  function _derniereMaj() {
+    const type = _TYPES_ONGLET[_onglet];
+    const dates = type === 'consommable'
+      ? [..._consommables.flatMap(c => [c.updated_at, c.created_at]), ..._consoMouvements.map(m => m.created_at)]
+      : _data.barres.filter(b => b.categorie === type).flatMap(b => [b.date_modif, b.date_validation, b.date_ajout]);
+    const t = Math.max(0, ...dates.map(d => Date.parse(d) || 0));
+    return t ? ` · màj le ${_fmtDate(new Date(t).toISOString())}` : '';
+  }
+
   /** Nombre et métrage (ou surface) d'un ensemble de barres ou de tôles. */
   function _totaux(l) {
     const tole = l[0].categorie === 'tole';
@@ -886,7 +896,7 @@ const Stock = (() => {
     if (deplies !== _groupesDeplies) { _groupesDeplies = deplies; _groupesBascules.clear(); }
     const ouvert = g => deplies !== _groupesBascules.has(g), tous = liste.every(([g]) => ouvert(g));
     return `<div class="fiches">${filtres}
-      <p class="fiches-total"><span>${_totaux(data).join(' · ')}</span>${liste.length > 1 ? `<button type="button" data-groupes="${tous ? 'replier' : 'deplier'}">${tous ? 'Tout replier' : 'Tout déplier'}</button>` : ''}</p>
+      <p class="fiches-total"><span>${_totaux(data).join(' · ')}${_derniereMaj()}</span>${liste.length > 1 ? `<button type="button" data-groupes="${tous ? 'replier' : 'deplier'}">${tous ? 'Tout replier' : 'Tout déplier'}</button>` : ''}</p>
       ${liste.map(([g, l]) => {
         const [nb, total] = _totaux(l), affectes = l.filter(b => _statutAffiche(b) !== 'disponible').length;
         const longueurs = l.map(b => b.longueur_m || 0);
@@ -9594,7 +9604,7 @@ ${hasT ? `
     const lignes = _consommablesFiltresTries();
     _majBarreTel();
     if (_telephone.matches) {
-      wrap.innerHTML = `<div class="fiches"><p class="fiches-total"><span>${lignes.length} référence${lignes.length > 1 ? 's' : ''}</span></p>${lignes.map(c => {
+      wrap.innerHTML = `<div class="fiches"><p class="fiches-total"><span>${lignes.length} référence${lignes.length > 1 ? 's' : ''}${_derniereMaj()}</span></p>${lignes.map(c => {
         const qte = c.qte ?? 0, bas = c.seuil_alerte > 0 && qte <= c.seuil_alerte;
         return `<div class="conso-fiche${bas ? ' bas' : ''}" data-conso-id="${_e(c.id)}">
           <button type="button" data-conso-action="options" aria-expanded="false"><strong>${_e(c.description)}</strong><small>${_e([c.categorie, c.reference].filter(Boolean).join(' · '))}</small></button>
