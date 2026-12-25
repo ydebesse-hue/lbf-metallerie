@@ -1019,7 +1019,8 @@ const Stock = (() => {
     if (Auth.hasRight('can_edit')) sections.push(['Débits réservés à confirmer', CalculsStock.debitsARappeler(_debits).map(d => _ligneAccueil({
       titre: d.nom, detail: `${_labelChantier(d.chantier) || d.chantier} : barres bloquées, coupe non validée`, droite: `${d.jours} jours`, action: 'debit', id: d.id }))]);
 
-    sections.push(['Tôles à réapprovisionner', _tolesSousSeuil().map(t => _ligneAccueil({
+    // Compte consultation : seulement ses demandes
+    if (Auth.hasRight('can_edit')) sections.push(['Tôles à réapprovisionner', _tolesSousSeuil().map(t => _ligneAccueil({
       titre: `${t.epaisseur} mm ${_LABEL_TYPE_TOLE[t.type] || t.type || ''}`.trim(),
       detail: t.surface ? `${m2(t.surface)} en stock, seuil ${m2(t.seuil)}` : `Plus rien en stock, seuil ${m2(t.seuil)}`,
       droite: t.surface ? `${Math.round(t.surface / t.seuil * 100)} %` : 'Rupture',
@@ -1034,7 +1035,8 @@ const Stock = (() => {
 
     z.innerHTML = sections.filter(([, l]) => l.length).map(([titre, lignes]) =>
       `<section><h3>${titre} (${lignes.length})</h3>${lignes.join('')}</section>`).join('')
-      || '<p class="accueil-vide">Aucune alerte : rien à valider, rien sous les seuils.</p>';
+      || (Auth.hasRight('can_edit') ? '<p class="accueil-vide">Aucune alerte : rien à valider, rien sous les seuils.</p>'
+        : '<section><h3>Mes demandes</h3><p class="accueil-vide">Aucune demande en cours.</p></section>');
     _rendreSalut();
     _rendreRecherche();
   }
