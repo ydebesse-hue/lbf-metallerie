@@ -687,7 +687,13 @@ const Stock = (() => {
   function _monterSortir() {
     if (_estVisiteurAnonyme) return;
     Sortir.monter({
-      barres: () => _data.barres, consommables: () => _consommables, nom: _nomGroupe, notif: _notif, pickerChantier: _monterPickerChantier,
+      barres: () => _data.barres, consommables: () => _consommables, nom: _nomGroupe, notif: _notif,
+      chantiers: () => _chantiers,
+      async creerChantier(c) {
+        await window.SB.inserer('chantiers', { ...c, actif: true });
+        _chantiers = (await window.SB.lire('chantiers', { order: 'nom' })).filter(x => x.actif);
+        _majDatalistChantiers();
+      },
       chantier: nom => _labelChantier(nom) || nom,
       demandee: id => _demandes.some(d => d.id_barre === id),
       debitDe: id => _debits.find(d => d.etat === 'reserve' && (d.reservations || []).some(x => x.id === id))?.nom || '',

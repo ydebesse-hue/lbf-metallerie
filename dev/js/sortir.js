@@ -1,6 +1,6 @@
 /**
  * sortir.js — Écran « Sortir » (stock.html) : barres, tôles et consommables vers un chantier, en une fois.
- * Deux étapes : choisir dans la liste (familles, sections, « + »), puis quantités et chantier.
+ * Trois étapes : le chantier, les articles (familles, sections, « + »), puis les quantités.
  * Compte consultation : le même écran sert à demander des barres et des tôles.
  * ctx : accès aux données et aux fonctions de stock.js. Contrôles : CalculsStock.verifierPanier.
  */
@@ -8,7 +8,7 @@ const Sortir = (() => {
   'use strict';
   const CLE = 'lbf_sortie', MAX = 60, DEPLIES = 12;   // peu d'articles : sections dépliées d'office
   const TYPES = { barre: 'Profilés', tole: 'Tôles', conso: 'Consommables' };
-  const E = { panier: new Map(), chantier: '', etape: 'choix', type: 'barre', famille: '', bascules: new Set(), requete: '', fini: null, occupe: false };
+  const E = { panier: new Map(), chantier: '', etape: 'chantier', type: 'barre', famille: '', bascules: new Set(), requete: '', fini: null, occupe: false };
   let ctx = null;
 
   const _el = id => document.getElementById('sortir-' + id);
@@ -26,7 +26,8 @@ const Sortir = (() => {
       const profil = b.categorie === 'profil', reste = profil ? b.longueur_m : b.quantite;
       if (!(reste > 0)) return;
       const affecte = b.disponibilite === 'affecte' ? b.chantier_affectation : '';
-      const bloque = demande ? (affecte ? `Affecté à ${ctx.chantier(affecte)}` : ctx.demandee(b.id) ? 'Déjà demandé' : '') : profil && ctx.debitDe(b.id) ? `Débit « ${ctx.debitDe(b.id)} »` : '';
+      const ailleurs = affecte && _choisi() && affecte !== _choisi() ? `Affecté à ${ctx.chantier(affecte)}` : '';
+      const bloque = demande ? (affecte ? `Affecté à ${ctx.chantier(affecte)}` : ctx.demandee(b.id) ? 'Déjà demandé' : '') : profil && ctx.debitDe(b.id) ? `Débit « ${ctx.debitDe(b.id)} »` : ailleurs;
       liste.push({ type: profil ? 'barre' : 'tole', id: b.id, e: b, nom: ctx.nom(b), affecte, bloque,
         famille: profil ? b.section_type : `${b.epaisseur_mm} mm`, section: ctx.nom(b), dispo: profil ? `${_nb(b.longueur_m)} m` : _pl(b.quantite, 'tôle'),
         detail: [b.lieu_stockage, b.id, profil ? '' : `${b.largeur_mm}×${b.longueur_mm}`, b.classe_acier, b.is_chute ? 'chute' : ''].filter(Boolean).join(' · ') });
@@ -50,7 +51,7 @@ const Sortir = (() => {
   function ajouter(ids) {
     const parId = new Map(_articles().map(a => [a.id, a])), refus = [];
     ids.forEach(id => { const a = parId.get(id); if (a && !a.bloque) _ajouter(a); else refus.push(id); });
-    if (E.panier.size) E.etape = 'bilan';
+    if (E.panier.size) E.etape = _choisi() ? 'bilan' : 'chantier';
     if (refus.length) ctx.notif(`Non ajouté, indisponible : ${refus.join(', ')}`, 'alerte');
     return ids.length - refus.length;
   }
@@ -60,12 +61,32 @@ const Sortir = (() => {
     Navigation.sortie(E.panier.size);
   }
 
-  const _choisi = () => document.getElementById('sortir-chantier')?.value || E.chantier;
-  function _poserChantier(nom) {
-    E.chantier = nom;
-    const s = document.getElementById('sortir-chantier');
-    if (s) s.value = nom;
+  const _choisi = () => E.chantier;
+  function _poserChantier(nom) { E.chantier = nom; }
+
+  function _htmlChantiers() {
+    const cherche = _el('chantier-filtre').value.trim(), tous = ctx.chantiers().map(c => ({ c, texte: [c.nom, c.numero_affaire, c.ville].join(' ') }));
+    return (cherche ? CalculsStock.chercher(tous, cherche) : tous).map(({ c }) => `<button type="button" class="sortir-section" data-chantier="${_e(c.nom)}"${c.nom === E.chantier ? ' aria-current="true"' : ''}><strong>${_e(c.nom)}</strong><small>${_e([c.numero_affaire, c.ville].filter(Boolean).join(' · '))}</small></button>`).join('')
+      || '<p class="sortir-aide">Aucun chantier trouvé.</p>';
   }
+
+  function _rendreChantiers() {
+    _el('chantier-filtre').hidden = ctx.chantiers().length < 9;
+    _el('chantiers').innerHTML = _htmlChantiers();
+    _rendrePied();
+  }
+
+  async function _creerChantier() {
+    const v = id => _el(id).value.trim(), nom = v('nouv-nom');
+    if (!nom) return _el('nouv-nom').focus();
+    try { await ctx.creerChantier({ nom, numero_affaire: v('nouv-numero') || null, ville: v('nouv-ville') || null }); }
+    catch (e) { return ctx.notif('Chantier non créé — ' + (e.message || 'vérifiez la connexion'), 'erreur'); }
+    ['nom', 'numero', 'ville'].forEach(x => { _el(`nouv-${x}`).value = ''; });
+    _el('nouveau').open = false;
+    _choisirChantier(nom);
+  }
+
+  function _choisirChantier(nom) { _poserChantier(nom); E.fini = null; _garder(); _rendreFini(); _aller(E.panier.size ? 'bilan' : 'choix'); }
 
   /* ── Affichage ─────────────────────────────────────────────────── */
 
@@ -74,7 +95,7 @@ const Sortir = (() => {
     const vus = liste.slice(0, MAX);
     return vus.map(a => {
       const pris = E.panier.has(a.id);
-      return `<div class="sortir-article${pris ? ' pris' : ''}"><div><strong>${_e(court ? a.dispo : a.nom)}</strong><small>${_e(a.detail)}</small>${a.bloque || a.affecte ? `<em>${_e(a.bloque || `Affecté : ${ctx.chantier(a.affecte)}`)}</em>` : ''}</div>
+      return `<div class="sortir-article${pris ? ' pris' : ''}"><div><strong>${_e(court ? a.dispo : a.nom)}</strong><small>${_e(a.detail)}</small>${a.bloque || a.affecte ? `<em>${_e(a.bloque || (a.affecte === _choisi() ? 'Affecté à ce chantier' : `Affecté : ${ctx.chantier(a.affecte)}`))}</em>` : ''}</div>
         <b>${court ? '' : _e(a.dispo)}</b><button type="button" data-prendre="${_e(a.id)}" aria-pressed="${pris}"${a.bloque ? ' disabled' : ''} aria-label="${pris ? 'Retirer' : 'Ajouter'} ${_e(a.nom)} ${_e(a.id)}">${pris ? '✓' : '+'}</button></div>`;
     }).join('') + (liste.length > MAX ? `<p class="sortir-aide">et ${liste.length - MAX} autres : précisez la recherche</p>` : '')
       || '<p class="sortir-aide">Rien en stock pour cette recherche.</p>';
@@ -93,8 +114,9 @@ const Sortir = (() => {
     const liste = _duType(articles).filter(a => !E.famille || a.famille === E.famille);
     if (!liste.length) return '<p class="sortir-aide">Rien en stock.</p>';
     if (E.type === 'conso') return _htmlArticles(liste.sort((a, b) => !!a.bloque - !!b.bloque || _tri(a.nom, b.nom)));
+    const siens = E.famille ? [] : liste.filter(a => a.affecte && a.affecte === E.chantier && !a.bloque);
     const groupes = _groupes(liste), deplies = liste.length <= DEPLIES || groupes.length === 1;
-    return groupes.map(([section, l]) => {
+    return (siens.length ? `<p class="sortir-siens">Déjà affecté à ce chantier</p>${_htmlArticles(siens)}` : '') + groupes.map(([section, l]) => {
       const ouvert = deplies !== E.bascules.has(section), pris = l.filter(a => E.panier.has(a.id)).length, n = E.type === 'tole' ? l.reduce((s, a) => s + a.e.quantite, 0) : l.length;
       return `<section><button type="button" class="sortir-section" data-section="${_e(section)}" aria-expanded="${ouvert}"><strong>${_e(section)}</strong><small>${pris ? `${_pl(pris, 'choisi')} · ` : ''}${_pl(n, E.type === 'tole' ? 'tôle' : 'barre')}</small></button>
         ${ouvert ? _htmlArticles(l.sort((a, b) => (b.e.longueur_m || b.e.quantite) - (a.e.longueur_m || a.e.quantite)), true) : ''}</section>`;
@@ -109,7 +131,7 @@ const Sortir = (() => {
   function _htmlPanier() {
     const parId = new Map(_articles().map(a => [a.id, a]));
     const perdus = [...E.panier.keys()].filter(id => !parId.has(id) || parId.get(id).bloque);
-    if (perdus.length) { perdus.forEach(id => E.panier.delete(id)); _garder(); ctx.notif(`Retiré, plus disponible : ${perdus.join(', ')}`, 'alerte'); }
+    if (perdus.length) { perdus.forEach(id => E.panier.delete(id)); _garder(); ctx.notif(`Retiré, pas disponible pour ce chantier : ${perdus.join(', ')}`, 'alerte'); }
     return [...E.panier.values()].map(l => {
       const a = parId.get(l.id), id = _e(l.id);
       const tete = `<div class="sortir-tete"><div><strong>${_e(a.nom)}</strong><small>${_e(a.detail)}</small>${a.affecte ? `<em>Affecté : ${_e(ctx.chantier(a.affecte))}</em>` : ''}</div><button type="button" data-prendre="${id}" aria-label="Retirer ${_e(a.nom)} ${id}">✕</button></div>`;
@@ -141,16 +163,22 @@ const Sortir = (() => {
 
   function _rendrePied() {
     const n = E.panier.size, b = _el('valider');
-    b.textContent = _enChoix() ? (n ? `Continuer (${_pl(n, 'article')})` : 'Touchez + pour choisir') : _demande() ? (n > 1 ? `Envoyer ${n} demandes` : 'Envoyer la demande') : `Sortir ${_pl(n, 'article')}`;
+    b.parentElement.hidden = !n || E.etape === 'chantier';
+    b.parentElement.classList.toggle('fixe', !_enChoix());   // à la fin de la page au moment de valider
+    b.textContent = _enChoix() ? `Continuer (${n})` : _demande() ? (n > 1 ? `Envoyer ${n} demandes` : 'Envoyer la demande') : `Sortir ${_pl(n, 'article')}`;
     b.disabled = E.occupe || !n;
   }
 
   /** Passe d'une étape à l'autre. */
   function _aller(etape) {
     E.etape = etape;
+    if (!E.chantier) etape = E.etape = 'chantier';
+    _el('etape-chantier').hidden = etape !== 'chantier';
+    _el('pour').hidden = etape === 'chantier';
+    _el('pour-nom').textContent = E.chantier && ctx.chantier(E.chantier);
     _el('choix').hidden = etape !== 'choix';
     _el('suite').hidden = etape !== 'bilan';
-    if (etape === 'choix') _rendreChoix(); else _rendrePanier();
+    if (etape === 'chantier') _rendreChantiers(); else if (etape === 'choix') _rendreChoix(); else _rendrePanier();
     document.querySelector('.zone-tableau').scrollTop = 0;
   }
 
@@ -161,12 +189,15 @@ const Sortir = (() => {
     if (!z.dataset.pret) {
       z.dataset.pret = '1';
       z.innerHTML = `<h2>${demande ? 'Demander' : 'Sortir du stock'}</h2><div id="sortir-fini" class="sortir-fini" role="status" hidden></div>
+        <div id="sortir-etape-chantier"><h3>Pour quel chantier ?</h3><input type="search" id="sortir-chantier-filtre" autocomplete="off" placeholder="Nom, ville ou numéro" aria-label="Chercher un chantier"><div id="sortir-chantiers"></div>
+          ${demande ? '' : `<details id="sortir-nouveau"><summary>+ Nouveau chantier</summary><div class="sortir-deux"><label>Nom<input id="sortir-nouv-nom" maxlength="80"></label><label>N° d'affaire<input id="sortir-nouv-numero" maxlength="40"></label><label>Ville<input id="sortir-nouv-ville" maxlength="60"></label><button type="button" id="sortir-creer">Créer</button></div></details>`}</div>
+        <p id="sortir-pour" hidden><span>Pour <strong id="sortir-pour-nom"></strong></span><button type="button" id="sortir-changer">Changer</button></p>
         <div id="sortir-choix">
           <div id="sortir-types" role="group" aria-label="Type d'article">${Object.entries(TYPES).filter(([t]) => t !== 'conso' || !demande).map(([t, nom]) => `<button type="button" data-type="${t}">${t === 'conso' ? 'Conso' : nom}</button>`).join('')}</div>
           <div class="sortir-barre"><input type="search" id="sortir-recherche" autocomplete="off" enterkeyhint="search" aria-label="Chercher un article" placeholder="Chercher (facultatif)"><button type="button" id="sortir-vider" aria-label="Effacer la recherche" hidden>✕</button></div>
           <div id="sortir-familles" role="group" aria-label="Familles"></div><div id="sortir-liste"></div></div>
         <div id="sortir-suite" hidden><button type="button" id="sortir-retour">← Ajouter d'autres articles</button><h3 id="sortir-titre"></h3><div id="sortir-panier"></div>
-          <h3>Pour quel chantier ?</h3><div id="sortir-picker"></div>${demande ? '<label class="sortir-note">Remarque<textarea id="sortir-remarque" rows="2" placeholder="Facultatif"></textarea></label>' : ''}
+          ${demande ? '<label class="sortir-note">Remarque<textarea id="sortir-remarque" rows="2" placeholder="Facultatif"></textarea></label>' : ''}
           <p id="sortir-erreur" role="alert"></p></div>
         <div class="sortir-pied"><button type="button" id="sortir-valider"></button></div>`;
       _attacher(z);
@@ -175,11 +206,9 @@ const Sortir = (() => {
         (s.panier || []).forEach(l => { if (!E.panier.has(l.id)) E.panier.set(l.id, l); });
         E.chantier ||= s.chantier || '';
       } catch {}
-      if (E.panier.size) E.etape = 'bilan';
+      if (E.chantier) E.etape = E.panier.size ? 'bilan' : 'choix';
     }
-    E.chantier = _choisi();
-    ctx.pickerChantier('sortir-picker', 'sortir-chantier', E.chantier);
-    if (demande) document.querySelector('#sortir-picker .ch-btn-creer')?.remove();
+    if (!ctx.chantiers().some(c => c.nom === E.chantier)) E.chantier = '';
     _rendreFini();
     _aller(E.etape);
   }
@@ -192,7 +221,7 @@ const Sortir = (() => {
   function _rendrePanier() {
     _el('panier').innerHTML = _htmlPanier();
     _el('titre').textContent = `${_demande() ? 'Ma demande' : 'Ma sortie'}${E.panier.size ? ` (${E.panier.size})` : ''}`;
-    if (!E.panier.size && !_enChoix()) return _aller('choix');
+    if (!E.panier.size && E.etape === 'bilan') return _aller('choix');
     _erreur('');
     _rendrePied();
   }
@@ -223,7 +252,7 @@ const Sortir = (() => {
       E.panier.clear();
       _poserChantier('');
       E.fini = `<strong>${_demande() ? 'Demande envoyée' : 'Sortie enregistrée'} : ${_e(ctx.chantier(chantier))}</strong><ul>${faits.map(l => `<li>${_e(_demande() ? l.nom : l.type === 'barre' ? `${l.nom}, ${_nb(l.qte)} m` : `${l.qte} × ${l.nom}`)}</li>`).join('')}</ul>`;
-      E.etape = 'choix';
+      E.etape = 'chantier';
     } catch (e) {
       const message = String(e.message || '').replace(/^Erreur [^:]*: /, ''), reseau = !navigator.onLine || /fetch|network|load failed/i.test(message);
       setTimeout(() => _erreur(`${faits.length ? `${_pl(faits.length, 'demande')} envoyée${faits.length > 1 ? 's' : ''}, la suite a échoué` : 'Rien n\'a été enregistré'}. ${reseau ? 'Vérifiez la connexion puis réessayez.' : message}`));
@@ -241,6 +270,7 @@ const Sortir = (() => {
     champ.addEventListener('keydown', e => { if (e.key === 'Enter') champ.blur(); });
     z.addEventListener('input', e => {
       const d = e.target.dataset;
+      if (e.target.id === 'sortir-chantier-filtre') return _rendreChantiers();
       if (e.target === champ) { E.requete = champ.value; return _rendreChoix(); }
       const l = E.panier.get(d.qte || d.largeur || d.longueur);
       if (!l) return;
@@ -251,8 +281,7 @@ const Sortir = (() => {
     });
     z.addEventListener('change', e => {
       const d = e.target.dataset;
-      if (e.target.id === 'sortir-chantier') { E.chantier = e.target.value; _erreur(''); _garder(); }
-      else if (d.garder !== undefined) { E.panier.get(d.garder).garder = !!e.target.value; _garder(); }
+      if (d.garder !== undefined) { E.panier.get(d.garder).garder = !!e.target.value; _garder(); }
       else if (d.chute) { E.panier.get(d.chute).chute = e.target.checked; _garder(); _rendrePanier(); }
     });
     z.addEventListener('click', e => {
@@ -260,6 +289,9 @@ const Sortir = (() => {
       if (!b || b.disabled) return;
       const d = b.dataset;
       if (b.id === 'sortir-valider') return _valider();
+      if (d.chantier) return _choisirChantier(d.chantier);
+      if (b.id === 'sortir-changer') { _aller('chantier'); return; }
+      if (b.id === 'sortir-creer') { b.disabled = true; _creerChantier().finally(() => { b.disabled = false; }); return; }
       if (b.id === 'sortir-vider') { E.requete = champ.value = ''; return _rendreChoix(); }
       if (b.id === 'sortir-retour') return _aller('choix');
       if (d.prendre) {
