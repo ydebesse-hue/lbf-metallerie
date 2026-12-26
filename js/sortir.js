@@ -1,13 +1,14 @@
 /**
  * sortir.js — Écran « Sortir » (stock.html) : barres, tôles et consommables vers un chantier, en une fois.
+ * Deux étapes : choisir dans la liste (familles, sections, « + »), puis quantités et chantier.
  * Compte consultation : le même écran sert à demander des barres et des tôles.
  * ctx : accès aux données et aux fonctions de stock.js. Contrôles : CalculsStock.verifierPanier.
  */
 const Sortir = (() => {
   'use strict';
-  const CLE = 'lbf_sortie', MAX = 60;
+  const CLE = 'lbf_sortie', MAX = 60, DEPLIES = 12;   // peu d'articles : sections dépliées d'office
   const TYPES = { barre: 'Profilés', tole: 'Tôles', conso: 'Consommables' };
-  const E = { panier: new Map(), chantier: '', chemin: null, requete: '', fini: null, occupe: false };
+  const E = { panier: new Map(), chantier: '', etape: 'choix', type: 'barre', famille: '', bascules: new Set(), requete: '', fini: null, occupe: false };
   let ctx = null;
 
   const _el = id => document.getElementById('sortir-' + id);
@@ -49,6 +50,7 @@ const Sortir = (() => {
   function ajouter(ids) {
     const parId = new Map(_articles().map(a => [a.id, a])), refus = [];
     ids.forEach(id => { const a = parId.get(id); if (a && !a.bloque) _ajouter(a); else refus.push(id); });
+    if (E.panier.size) E.etape = 'bilan';
     if (refus.length) ctx.notif(`Non ajouté, indisponible : ${refus.join(', ')}`, 'alerte');
     return ids.length - refus.length;
   }
@@ -67,36 +69,41 @@ const Sortir = (() => {
 
   /* ── Affichage ─────────────────────────────────────────────────── */
 
-  const _ligne = (attr, nom, detail, plus = '') => `<button type="button" class="sortir-choix" ${attr}><strong>${_e(nom)}</strong><small>${_e(detail)}</small>${plus}</button>`;
-
-  function _htmlArticles(liste) {
+  /** court : dans une section, le nom est déjà au-dessus. */
+  function _htmlArticles(liste, court = false) {
     const vus = liste.slice(0, MAX);
     return vus.map(a => {
       const pris = E.panier.has(a.id);
-      return `<div class="sortir-article${pris ? ' pris' : ''}"><div><strong>${_e(a.nom)}</strong><small>${_e(a.detail)}</small>${a.bloque || a.affecte ? `<em>${_e(a.bloque || `Affecté : ${ctx.chantier(a.affecte)}`)}</em>` : ''}</div>
-        <b>${_e(a.dispo)}</b><button type="button" data-prendre="${_e(a.id)}" aria-pressed="${pris}"${a.bloque ? ' disabled' : ''} aria-label="${pris ? 'Retirer' : 'Ajouter'} ${_e(a.nom)} ${_e(a.id)}">${pris ? '✓' : '+'}</button></div>`;
+      return `<div class="sortir-article${pris ? ' pris' : ''}"><div><strong>${_e(court ? a.dispo : a.nom)}</strong><small>${_e(a.detail)}</small>${a.bloque || a.affecte ? `<em>${_e(a.bloque || `Affecté : ${ctx.chantier(a.affecte)}`)}</em>` : ''}</div>
+        <b>${court ? '' : _e(a.dispo)}</b><button type="button" data-prendre="${_e(a.id)}" aria-pressed="${pris}"${a.bloque ? ' disabled' : ''} aria-label="${pris ? 'Retirer' : 'Ajouter'} ${_e(a.nom)} ${_e(a.id)}">${pris ? '✓' : '+'}</button></div>`;
     }).join('') + (liste.length > MAX ? `<p class="sortir-aide">et ${liste.length - MAX} autres : précisez la recherche</p>` : '')
       || '<p class="sortir-aide">Rien en stock pour cette recherche.</p>';
   }
 
-  function _htmlChoix() {
+  const _duType = articles => articles.filter(a => a.type === E.type);
+  const _tri = (a, b) => String(a).localeCompare(String(b), 'fr', { numeric: true });
+  const _groupes = liste => { const m = new Map(); liste.forEach(a => m.set(a.section, [...(m.get(a.section) || []), a])); return [...m].sort((a, b) => _tri(a[0], b[0])); };
+
+  function _htmlListe() {
     const articles = _articles();
     if (E.requete.trim()) {
       const index = articles.map(a => ({ a, texte: [a.nom, a.nom.replace(/ /g, ''), a.detail, a.famille, a.affecte && ctx.chantier(a.affecte)].join(' ') }));
       return _htmlArticles(CalculsStock.chercher(index, E.requete).map(x => x.a));
     }
-    if (!E.chemin) return '';
-    const { type, famille, section } = E.chemin;
-    const retour = t => `<p class="sortir-retour"><button type="button" data-retour aria-label="Revenir au choix précédent">←</button>${t}</p>`;
-    if (!type) return retour('Que voulez-vous ' + (_demande() ? 'demander' : 'sortir') + ' ?') + Object.entries(TYPES).filter(([t]) => t !== 'conso' || !_demande())
-      .map(([t, nom]) => _ligne(`data-type="${t}"`, nom, { barre: 'IPE, HEA, tubes…', tole: 'épaisseur, puis type', conso: 'plasma, soudure…' }[t])).join('');
-    const duType = articles.filter(a => a.type === type);
-    const groupes = (liste, cle) => { const m = new Map(); liste.forEach(a => m.set(a[cle], [...(m.get(a[cle]) || []), a])); return [...m].sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'fr', { numeric: true })); };
-    const compte = l => type === 'tole' ? _pl(l.reduce((s, a) => s + a.e.quantite, 0), 'tôle') : _pl(l.length, type === 'barre' ? 'barre' : 'référence');
-    if (!famille) return retour({ barre: 'Quel profil ?', tole: 'Quelle épaisseur ?', conso: 'Quelle famille ?' }[type]) + groupes(duType, 'famille').map(([f, l]) => _ligne(`data-famille="${_e(f)}"`, f, compte(l))).join('');
-    const deFamille = duType.filter(a => a.famille === famille);
-    if (type !== 'conso' && !section) return retour(type === 'barre' ? 'Quelle section ?' : 'Quel type ?') + groupes(deFamille, 'section').map(([s, l]) => _ligne(`data-section="${_e(s)}"`, s, compte(l))).join('');
-    return retour(section || famille) + _htmlArticles(deFamille.filter(a => !section || a.section === section).sort((a, b) => (b.e.longueur_m || 0) - (a.e.longueur_m || 0)));
+    const liste = _duType(articles).filter(a => !E.famille || a.famille === E.famille);
+    if (!liste.length) return '<p class="sortir-aide">Rien en stock.</p>';
+    if (E.type === 'conso') return _htmlArticles(liste.sort((a, b) => !!a.bloque - !!b.bloque || _tri(a.nom, b.nom)));
+    const groupes = _groupes(liste), deplies = liste.length <= DEPLIES || groupes.length === 1;
+    return groupes.map(([section, l]) => {
+      const ouvert = deplies !== E.bascules.has(section), pris = l.filter(a => E.panier.has(a.id)).length, n = E.type === 'tole' ? l.reduce((s, a) => s + a.e.quantite, 0) : l.length;
+      return `<section><button type="button" class="sortir-section" data-section="${_e(section)}" aria-expanded="${ouvert}"><strong>${_e(section)}</strong><small>${pris ? `${_pl(pris, 'choisi')} · ` : ''}${_pl(n, E.type === 'tole' ? 'tôle' : 'barre')}</small></button>
+        ${ouvert ? _htmlArticles(l.sort((a, b) => (b.e.longueur_m || b.e.quantite) - (a.e.longueur_m || a.e.quantite)), true) : ''}</section>`;
+    }).join('');
+  }
+
+  function _htmlFamilles() {
+    const f = [...new Set(_duType(_articles()).map(a => a.famille))].sort(_tri);
+    return f.length < 2 ? '' : f.map(x => `<button type="button" data-famille="${_e(x)}" aria-pressed="${x === E.famille}">${_e(x)}</button>`).join('');
   }
 
   function _htmlPanier() {
@@ -111,7 +118,7 @@ const Sortir = (() => {
         <div class="sortir-reste" data-reste="${id}">${_htmlReste(l, a)}</div></div>`;
       return `<div class="sortir-ligne">${tete}<div class="sortir-saisie"><span>Nombre, sur ${l.type === 'tole' ? a.e.quantite : a.e.qte}</span><div class="sortir-nb"><button type="button" data-moins="${id}" aria-label="Un de moins">−</button><input inputmode="numeric" data-qte="${id}" value="${_e(l.qte)}" aria-label="Nombre, ${_e(a.nom)}"><button type="button" data-plus="${id}" aria-label="Un de plus">+</button></div></div>
         ${l.type === 'tole' ? `<label class="sortir-case"><input type="checkbox" data-chute="${id}"${l.chute ? ' checked' : ''}> Il reste une chute à garder</label>${l.chute ? `<div class="sortir-deux"><label>Largeur (mm)<input inputmode="numeric" data-largeur="${id}" value="${_e(l.largeur)}"></label><label>Longueur (mm)<input inputmode="numeric" data-longueur="${id}" value="${_e(l.longueur)}"></label></div>` : ''}` : ''}</div>`;
-    }).join('') || `<p class="sortir-vide">Cherchez ou touchez la barre ci-dessus. ${_demande() ? 'Vous pouvez demander plusieurs articles à la fois.' : 'Barres, tôles et consommables peuvent partir ensemble.'}</p>`;
+    }).join('') || `<p class="sortir-vide">Rien pour le moment.</p>`;
   }
 
   function _htmlReste(l, a) {
@@ -120,22 +127,31 @@ const Sortir = (() => {
     return `<label>Reste ${_nb(Math.round(reste * 1000) / 1000)} m<select data-garder="${_e(l.id)}"><option value="">Remettre en stock</option><option value="1"${l.garder ? ' selected' : ''}>Garder pour le chantier</option></select></label>`;
   }
 
-  const _enChoix = () => !!(E.chemin || E.requete.trim());
+  const _enChoix = () => E.etape === 'choix';
 
   function _rendreChoix() {
-    const ouvert = _enChoix();
-    _el('liste').innerHTML = _htmlChoix();
-    _el('liste').hidden = !ouvert;
-    _el('suite').hidden = ouvert;
+    const x = _el('familles').scrollLeft;
+    _el('types').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.type === E.type && !E.requete));
+    _el('familles').innerHTML = E.requete ? '' : _htmlFamilles();
+    _el('familles').scrollLeft = x;
+    _el('liste').innerHTML = _htmlListe();
     _el('vider').hidden = !E.requete;
     _rendrePied();
   }
 
   function _rendrePied() {
     const n = E.panier.size, b = _el('valider');
-    b.textContent = _enChoix() ? (n ? `Continuer (${_pl(n, 'article')})` : 'Fermer la liste') : _demande() ? (n > 1 ? `Envoyer ${n} demandes` : 'Envoyer la demande') : n ? `Sortir ${_pl(n, 'article')}` : 'Sortir';
-    b.classList.toggle('neutre', _enChoix() && !n);
-    b.disabled = E.occupe || (!_enChoix() && !n);
+    b.textContent = _enChoix() ? (n ? `Continuer (${_pl(n, 'article')})` : 'Touchez + pour choisir') : _demande() ? (n > 1 ? `Envoyer ${n} demandes` : 'Envoyer la demande') : `Sortir ${_pl(n, 'article')}`;
+    b.disabled = E.occupe || !n;
+  }
+
+  /** Passe d'une étape à l'autre. */
+  function _aller(etape) {
+    E.etape = etape;
+    _el('choix').hidden = etape !== 'choix';
+    _el('suite').hidden = etape !== 'bilan';
+    if (etape === 'choix') _rendreChoix(); else _rendrePanier();
+    document.querySelector('.zone-tableau').scrollTop = 0;
   }
 
   function _erreur(texte) { _el('erreur').textContent = texte; if (texte) _el('erreur').scrollIntoView({ block: 'nearest' }); }
@@ -145,9 +161,11 @@ const Sortir = (() => {
     if (!z.dataset.pret) {
       z.dataset.pret = '1';
       z.innerHTML = `<h2>${demande ? 'Demander' : 'Sortir du stock'}</h2><div id="sortir-fini" class="sortir-fini" role="status" hidden></div>
-        <div class="sortir-barre"><input type="search" id="sortir-recherche" autocomplete="off" enterkeyhint="search" aria-label="Chercher un article" placeholder="${demande ? 'IPE 200, tôle 10 mm…' : 'IPE 200, tôle 10 mm, buse…'}"><button type="button" id="sortir-vider" aria-label="Effacer la recherche" hidden>✕</button></div>
-        <div id="sortir-liste" hidden></div>
-        <div id="sortir-suite"><h3 id="sortir-titre"></h3><div id="sortir-panier"></div>
+        <div id="sortir-choix">
+          <div id="sortir-types" role="group" aria-label="Type d'article">${Object.entries(TYPES).filter(([t]) => t !== 'conso' || !demande).map(([t, nom]) => `<button type="button" data-type="${t}">${t === 'conso' ? 'Conso' : nom}</button>`).join('')}</div>
+          <div class="sortir-barre"><input type="search" id="sortir-recherche" autocomplete="off" enterkeyhint="search" aria-label="Chercher un article" placeholder="Chercher (facultatif)"><button type="button" id="sortir-vider" aria-label="Effacer la recherche" hidden>✕</button></div>
+          <div id="sortir-familles" role="group" aria-label="Familles"></div><div id="sortir-liste"></div></div>
+        <div id="sortir-suite" hidden><button type="button" id="sortir-retour">← Ajouter d'autres articles</button><h3 id="sortir-titre"></h3><div id="sortir-panier"></div>
           <h3>Pour quel chantier ?</h3><div id="sortir-picker"></div>${demande ? '<label class="sortir-note">Remarque<textarea id="sortir-remarque" rows="2" placeholder="Facultatif"></textarea></label>' : ''}
           <p id="sortir-erreur" role="alert"></p></div>
         <div class="sortir-pied"><button type="button" id="sortir-valider"></button></div>`;
@@ -157,19 +175,24 @@ const Sortir = (() => {
         (s.panier || []).forEach(l => { if (!E.panier.has(l.id)) E.panier.set(l.id, l); });
         E.chantier ||= s.chantier || '';
       } catch {}
+      if (E.panier.size) E.etape = 'bilan';
     }
     E.chantier = _choisi();
     ctx.pickerChantier('sortir-picker', 'sortir-chantier', E.chantier);
     if (demande) document.querySelector('#sortir-picker .ch-btn-creer')?.remove();
-    _rendrePanier();
-    _rendreChoix();
+    _rendreFini();
+    _aller(E.etape);
+  }
+
+  function _rendreFini() {
+    _el('fini').hidden = !E.fini;
+    _el('fini').innerHTML = E.fini || '';
   }
 
   function _rendrePanier() {
     _el('panier').innerHTML = _htmlPanier();
     _el('titre').textContent = `${_demande() ? 'Ma demande' : 'Ma sortie'}${E.panier.size ? ` (${E.panier.size})` : ''}`;
-    _el('fini').hidden = !E.fini;
-    _el('fini').innerHTML = E.fini || '';
+    if (!E.panier.size && !_enChoix()) return _aller('choix');
     _erreur('');
     _rendrePied();
   }
@@ -177,7 +200,7 @@ const Sortir = (() => {
   /* ── Validation ────────────────────────────────────────────────── */
 
   async function _valider() {
-    if (_enChoix()) { E.chemin = null; E.requete = ''; _el('recherche').value = ''; _rendrePanier(); return _rendreChoix(); }
+    if (_enChoix()) { E.requete = _el('recherche').value = ''; return _aller('bilan'); }
     const parId = new Map(_articles().map(a => [a.id, a])), chantier = _choisi();
     if ([...E.panier.keys()].some(id => !parId.has(id))) { _rendrePanier(); return _erreur('Un article n\'est plus disponible : il a été retiré. Vérifiez puis validez.'); }
     const lignes = [...E.panier.values()].map(l => ({ ...l, e: parId.get(l.id).e, nom: `${parId.get(l.id).nom}${l.type === 'conso' ? '' : ` (${l.id})`}`, affecte: parId.get(l.id).affecte, qte: _lire(l.qte), largeur: _lire(l.largeur), longueur: _lire(l.longueur) }));
@@ -200,28 +223,25 @@ const Sortir = (() => {
       E.panier.clear();
       _poserChantier('');
       E.fini = `<strong>${_demande() ? 'Demande envoyée' : 'Sortie enregistrée'} : ${_e(ctx.chantier(chantier))}</strong><ul>${faits.map(l => `<li>${_e(_demande() ? l.nom : l.type === 'barre' ? `${l.nom}, ${_nb(l.qte)} m` : `${l.qte} × ${l.nom}`)}</li>`).join('')}</ul>`;
-      document.querySelector('.zone-tableau').scrollTop = 0;
+      E.etape = 'choix';
     } catch (e) {
       const message = String(e.message || '').replace(/^Erreur [^:]*: /, ''), reseau = !navigator.onLine || /fetch|network|load failed/i.test(message);
       setTimeout(() => _erreur(`${faits.length ? `${_pl(faits.length, 'demande')} envoyée${faits.length > 1 ? 's' : ''}, la suite a échoué` : 'Rien n\'a été enregistré'}. ${reseau ? 'Vérifiez la connexion puis réessayez.' : message}`));
     }
     E.occupe = false;
     _garder();
-    _rendrePanier();
-    _rendreChoix();
+    _rendreFini();
+    _aller(E.etape);
   }
 
   /* ── Événements ────────────────────────────────────────────────── */
 
   function _attacher(z) {
     const champ = _el('recherche');
-    const ouvrir = () => { if (!E.requete && !E.chemin) { E.chemin = {}; _rendreChoix(); } };
-    champ.addEventListener('focus', ouvrir);
-    champ.addEventListener('click', ouvrir);
     champ.addEventListener('keydown', e => { if (e.key === 'Enter') champ.blur(); });
     z.addEventListener('input', e => {
       const d = e.target.dataset;
-      if (e.target === champ) { E.requete = champ.value; if (!E.requete) E.chemin = {}; return _rendreChoix(); }
+      if (e.target === champ) { E.requete = champ.value; return _rendreChoix(); }
       const l = E.panier.get(d.qte || d.largeur || d.longueur);
       if (!l) return;
       l[d.qte ? 'qte' : d.largeur ? 'largeur' : 'longueur'] = e.target.value;
@@ -240,18 +260,16 @@ const Sortir = (() => {
       if (!b || b.disabled) return;
       const d = b.dataset;
       if (b.id === 'sortir-valider') return _valider();
-      if (b.id === 'sortir-vider') { E.requete = champ.value = ''; E.chemin = null; return _rendreChoix(); }
+      if (b.id === 'sortir-vider') { E.requete = champ.value = ''; return _rendreChoix(); }
+      if (b.id === 'sortir-retour') return _aller('choix');
       if (d.prendre) {
         if (E.panier.has(d.prendre)) { E.panier.delete(d.prendre); _garder(); } else _ajouter(_articles().find(a => a.id === d.prendre));
-        const haut = _el('liste').scrollTop;
-        _rendrePanier(); _rendreChoix();
-        _el('liste').scrollTop = haut;
-        return;
+        _rendreFini();
+        return _enChoix() ? _rendreChoix() : _rendrePanier();
       }
-      if (d.type) E.chemin = { type: d.type };
-      else if (d.famille) E.chemin.famille = d.famille;
-      else if (d.section) E.chemin.section = d.section;
-      else if ('retour' in d) { const c = E.chemin; if (c.section) delete c.section; else if (c.famille) delete c.famille; else E.chemin = c.type ? {} : null; }
+      if (d.type) { Object.assign(E, { type: d.type, famille: '', requete: '' }); champ.value = ''; E.bascules.clear(); }
+      else if (d.famille) { E.famille = E.famille === d.famille ? '' : d.famille; E.bascules.clear(); }
+      else if (d.section) { if (!E.bascules.delete(d.section)) E.bascules.add(d.section); }
       else if (d.toute || d.plus || d.moins) {
         const l = E.panier.get(d.toute || d.plus || d.moins);
         l.qte = d.toute ? _nb(ctx.barres().find(x => x.id === l.id).longueur_m) : String(Math.max(1, (Math.round(_lire(l.qte)) || 0) + (d.plus ? 1 : -1)));
@@ -259,7 +277,6 @@ const Sortir = (() => {
         return _rendrePanier();
       } else return;
       _rendreChoix();
-      document.querySelector('.zone-tableau').scrollTop = 0;
     });
   }
 
