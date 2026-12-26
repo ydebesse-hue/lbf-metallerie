@@ -11334,6 +11334,7 @@ ${hasT ? `
     { id: 'fournisseurs',          label: 'Fournisseurs',             pk: 'id',  chkBkp: 'chk-bkp-fournisseurs', chkRaz: 'chk-raz-fournisseurs' },
     { id: 'debits',                label: 'Débits de barres',         pk: 'id',  chkBkp: 'chk-bkp-debits',       chkRaz: 'chk-raz-debits' },
     { id: 'repartitions_toles',    label: 'Calculs de tôles',         pk: 'id',  chkBkp: 'chk-bkp-repartitions', chkRaz: 'chk-raz-repartitions' },
+    { id: 'commandes',             label: 'Commandes',                pk: 'id',  chkBkp: 'chk-bkp-commandes',    chkRaz: 'chk-raz-commandes' },
     { id: 'config',                label: 'Configuration',            pk: 'key', chkBkp: 'chk-bkp-config',       chkRaz: 'chk-raz-config' },
   ];
 

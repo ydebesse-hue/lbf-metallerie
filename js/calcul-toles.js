@@ -1,7 +1,7 @@
 /**
  * calcul-toles.js — Sous-onglet « Calcul tôles » (Outils)
- * Calcul rapide, besoins par chantier, tôles à prendre en stock et commande au service achat.
- * Ne modifie pas le stock. Calculs : calculs-toles.js ; mail : commande-mail.js.
+ * Calcul rapide, besoins par chantier, tôles à prendre en stock et à commander (envoi : commandes.js).
+ * Ne modifie pas le stock. Calculs : calculs-toles.js ; tableaux imprimés : commande-mail.js.
  */
 
 'use strict';
@@ -13,10 +13,9 @@ const Toles = {
   chantiers: [],              // noms, dans l'ordre des colonnes
   lignes: [],                 // { type, epaisseur, nuance, format, besoins: { chantier: kg } }
   unite: 'kg', marge: '10', chutes: false,
-  commande: null,             // { quantites, exclues, libres, livraison, lieu, remarque }
+  commande: null,             // { quantites, exclues, libres }
   liste: [], referentiel: [], // répartitions enregistrées ; chantiers actifs
-  stock: null, seuils: {}, adresse: null, logo: null,
-  envoi: '',                  // message affiché après l'ouverture du mail
+  stock: null, seuils: {}, logo: null,
 };
 
 const TOLES_CLE = 'lbf_calcul_toles_2';
@@ -31,7 +30,7 @@ const _tolNb  = (v, max = 0) => v.toLocaleString('fr-FR', { maximumFractionDigit
 const _tolN   = n => `${n} tôle${n > 1 ? 's' : ''}`;
 const _tolMatiere = l => [TOLES_TYPES[l.type] || l.type, l.nuance].filter(Boolean).join(' ');
 const _tolLigne = (x = {}) => ({ type: 'noir', epaisseur: 6, nuance: 'S235', format: '1500×3000', besoins: {}, ...x });
-const _tolCommandeVide = () => ({ quantites: {}, exclues: [], libres: [], livraison: '', lieu: 'Atelier', remarque: '' });
+const _tolCommandeVide = () => ({ quantites: {}, exclues: [], libres: [] });
 const _tolPeutEditer = () => Auth.hasRight('can_edit');
 const _tolStock = () => Toles.stock || [];
 
@@ -49,12 +48,11 @@ async function _tolInit() {
   _tolAttacher();
   _tolRendreTout();
   const lire = (p, defaut) => p.catch(e => { console.warn('[Calcul tôles]', e); return defaut; });
-  const [chantiers, seuils, adresse] = await Promise.all([
+  const [chantiers, seuils] = await Promise.all([
     lire(window.SB.lire('chantiers', { order: 'nom' }), []), lire(window.SB.lireConfig('lbf_seuils_toles'), null),
-    _tolPeutEditer() ? lire(window.SB.lireConfig('mail_achats'), null) : null, _tolLireListe(), _tolLireStock()]);
+    _tolLireListe(), _tolLireStock()]);
   Toles.referentiel = chantiers.filter(c => c.actif);
   try { Toles.seuils = JSON.parse(seuils) || {}; } catch {}
-  Toles.adresse = adresse;
   Toles.fiche = Toles.liste.find(r => r.id === Toles.id) || null;
   if (!Toles.fiche) Toles.id = null;
   else if (!Toles.modifie) _tolPoser(Toles.fiche.donnees);
@@ -80,7 +78,7 @@ const _tolDonnees = () => ({ chantiers: Toles.chantiers, lignes: Toles.lignes, u
 function _tolPoser(d) {
   Object.assign(Toles, {
     chantiers: d?.chantiers || [], lignes: d?.lignes?.length ? d.lignes.map(_tolLigne) : [6, 10, 15].map(epaisseur => _tolLigne({ epaisseur })),
-    unite: d?.unite || 'kg', marge: d?.marge ?? '10', chutes: !!d?.chutes, commande: { ..._tolCommandeVide(), ...d?.commande }, envoi: '',
+    unite: d?.unite || 'kg', marge: d?.marge ?? '10', chutes: !!d?.chutes, commande: { ..._tolCommandeVide(), ...d?.commande },
   });
 }
 
@@ -105,8 +103,8 @@ function _tolOuvrir(fiche) {
   _tolRendreTout();
 }
 
-async function _tolEnregistrer(plus = {}) {
-  const ligne = { nom: Toles.nom.trim() || `Tôles du ${new Date().toLocaleDateString('fr-FR')}`, donnees: _tolDonnees(), modifie_le: new Date().toISOString(), ...plus };
+async function _tolEnregistrer() {
+  const ligne = { nom: Toles.nom.trim() || `Tôles du ${new Date().toLocaleDateString('fr-FR')}`, donnees: _tolDonnees(), modifie_le: new Date().toISOString() };
   try {
     const f = Toles.id ? await window.SB.mettreAJour('repartitions_toles', Toles.id, ligne) : await window.SB.inserer('repartitions_toles', ligne);
     const fiche = structuredClone({ ...Toles.fiche, ...ligne, ...f });
@@ -254,10 +252,6 @@ const _tolLignesCommande = (res = _tolCalcul().lignes) => CalculsToles.lignesCom
 const _tolLibresValides = () => Toles.commande.libres.filter(x => x.designation.trim() && x.nb > 0);
 
 function _tolRendreCommande() {
-  const c = Toles.commande;
-  _tolEl('livraison').value = c.livraison;
-  _tolEl('lieu').value = c.lieu;
-  _tolEl('remarque').value = c.remarque;
   _tolEl('envoyer').hidden = !_tolPeutEditer();
   _tolRendreLignesCommande();
 }
@@ -269,80 +263,53 @@ function _tolRendreLignesCommande(res) {
       <td><input data-nombre inputmode="numeric" value="${x.nb}" aria-label="Nombre, ${x.epaisseur} mm"></td><td class="n tol-large" data-surface>${_tolNb(x.surface, 2)} m²</td><td class="n" data-poids>${_tolNb(x.poids)} kg</td></tr>`).join('')}${
     libres.map((x, i) => `<tr data-libre="${i}"><td><button type="button" data-retirer-libre="${i}" aria-label="Retirer la ligne libre">✕</button></td><td colspan="2"><input class="tol-texte" data-designation value="${_tolEsc(x.designation)}" placeholder="Désignation" aria-label="Désignation"></td><td><input class="tol-texte" data-format value="${_tolEsc(x.format)}" placeholder="Format" aria-label="Format"></td><td><input data-nombre inputmode="numeric" value="${x.nb}" aria-label="Nombre"></td><td class="n tol-large">—</td><td class="n">—</td></tr>`).join('')}</tbody>
     <tfoot><tr><td></td><td colspan="3">Total des tôles</td><td class="n" data-t="nb"></td><td class="n tol-large" data-t="surface"></td><td class="n" data-t="poids"></td></tr></tfoot></table>` : '<p class="deb-vide">Rien à commander.</p>';
-  _tolMajMail();
+  _tolMajTotaux();
 }
 
-function _tolMail() {
-  const c = Toles.commande, l = _tolLignesCommande().filter(x => x.retenue && x.nb > 0), libres = _tolLibresValides();
+/** Tableau des tôles à commander, pour la copie et l'impression. */
+function _tolTableauCommande() {
+  const l = _tolLignesCommande().filter(x => x.retenue && x.nb > 0), libres = _tolLibresValides();
   const t = l.reduce((s, x) => ({ nb: s.nb + x.nb, surface: s.surface + x.surface, poids: s.poids + x.poids }), { nb: 0, surface: 0, poids: 0 });
-  const date = c.livraison ? new Date(`${c.livraison}T12:00`).toLocaleDateString('fr-FR') : '';
   return {
     vide: !l.length && !libres.length, total: `Total : ${_tolN(t.nb)}, ${_tolNb(t.surface, 2)} m², ${_tolNb(t.poids)} kg`, t,
-    objet: `[Métallerie - Demande de commande] Tôles – ${new Date().toLocaleDateString('fr-FR')}`,
-    libelle: 'Demande de commande',
-    intro: `Bonjour,\n\nPouvez-vous commander les tôles ci-dessous ?\nLivraison souhaitée : ${[date, c.lieu.toLowerCase()].filter(Boolean).join(', ')}.${c.remarque.trim() ? `\n\n${c.remarque.trim()}` : ''}`,
     colonnes: [{ titre: 'Épaisseur', gras: true }, { titre: 'Tôle' }, { titre: 'Largeur', droite: true }, { titre: 'Longueur', droite: true }, { titre: 'Nombre', droite: true, gras: true, vert: true }, { titre: 'Surface', droite: true, vert: true }, { titre: 'Poids', droite: true, vert: true }],
     lignes: [...l.map(x => [`${String(x.epaisseur).replace('.', ',')} mm`, _tolMatiere(x), ...CalculsToles.lireFormat(x.format).map(v => _tolNb(v)), String(x.nb), `${_tolNb(x.surface, 2)} m²`, `${_tolNb(x.poids)} kg`]),
       ...libres.map(x => ['', x.designation.trim(), x.format.trim(), '', String(x.nb), '', ''])],
-    signature: Auth.getSession()?.nomComplet && !Auth.getSession().anonyme ? Auth.getSession().nomComplet : '',
   };
 }
 
-const _TOL_LOGO = '../assets/Logo_LBF_mail.png';
-
-function _tolMajMail() {
-  const m = _tolMail();
+function _tolMajTotaux() {
+  const m = _tolTableauCommande();
   const z = k => _tolEl('commande').querySelector(`[data-t="${k}"]`);
   if (z('nb')) { z('nb').textContent = m.t.nb; z('surface').textContent = `${_tolNb(m.t.surface, 2)} m²`; z('poids').textContent = `${_tolNb(m.t.poids)} kg`; }
-  _tolEl('mail').innerHTML = m.vide ? '<p class="deb-vide">Le mail s\'écrira ici.</p>'
-    : `<p><small>À</small> <strong>${_tolEsc(Toles.adresse || (_tolPeutEditer() ? 'adresse à renseigner dans Administration → Fournisseurs' : 'service achat'))}</strong></p><p><small>Objet</small> <strong>${_tolEsc(m.objet)}</strong></p><div class="tol-corps">${CommandeMail.html(m, _TOL_LOGO)}</div>`;
-  ['envoyer', 'copier', 'imprimer'].forEach(id => { _tolEl(id).disabled = m.vide && id !== 'imprimer'; });
-  _tolRendreEnvoi();
-}
-
-function _tolRendreEnvoi() {
-  const z = _tolEl('envoi');
-  z.hidden = !Toles.envoi;
-  z.innerHTML = Toles.envoi ? `<p>${Toles.envoi}</p><div class="deb-actions"><button type="button" class="btn btn-vert" data-tol="envoye">Le mail est envoyé</button><button type="button" class="btn btn-gris" data-tol="pas-envoye">Pas encore</button></div><p class="tol-secours">Pas de tableau en couleurs dans le mail ? <button type="button" class="btn btn-gris" data-tol="copier-mail">Copier le mail mis en forme</button> puis collez-le dans le message à la place du texte. <button type="button" class="deb-lien" data-tol="texte">Ouvrir en texte simple</button></p>` : '';
+  ['envoyer', 'copier'].forEach(id => { _tolEl(id).disabled = m.vide; });
+  _tolEl('envoi').hidden = true;
 }
 
 async function _tolLogo() {
   if (!Toles.logo) {
-    const octets = new Uint8Array(await (await fetch(_TOL_LOGO)).arrayBuffer());
+    const octets = new Uint8Array(await (await fetch('../assets/Logo_LBF_mail.png')).arrayBuffer());
     Toles.logo = btoa(Array.from(octets, o => String.fromCharCode(o)).join(''));
   }
   return Toles.logo;
 }
 
-const _tolMailto = () => { const m = _tolMail(); window.location.href = CommandeMail.mailto({ a: Toles.adresse, objet: m.objet, texte: CommandeMail.texte(m) }); };
-
-/** Ordinateur : brouillon à ouvrir dans Outlook. Téléphone : messagerie, en texte simple. */
-async function _tolEnvoyer() {
-  const f = Toles.fiche;
-  if (f?.demandee_le && !confirm(`Cette commande a déjà été demandée le ${new Date(f.demandee_le).toLocaleDateString('fr-FR')}. Préparer un nouveau mail ?`)) return;
-  _tolMessage('');
-  if (window.matchMedia('(pointer:coarse) and (hover:none)').matches) {
-    Toles.envoi = 'Votre messagerie s\'ouvre avec le mail en texte simple : un téléphone ne permet pas mieux par ce moyen. Une fois envoyé, confirmez-le ici.';
-    _tolMailto();
-  } else {
-    const m = _tolMail();
-    let logoBase64;
-    try { logoBase64 = await _tolLogo(); } catch (e) { console.error('[Calcul tôles]', e); _tolMessage('Le mail n\'a pas pu être préparé : vérifiez la connexion.'); return; }
-    const url = URL.createObjectURL(new Blob([CommandeMail.eml({ a: Toles.adresse, objet: m.objet, corps: CommandeMail.html(m), logoBase64 })], { type: 'message/rfc822' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `commande-toles-${CalculsStock.dateLocale()}.eml` });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    Toles.envoi = 'Le brouillon est téléchargé : <strong>ouvrez ce fichier</strong>, Outlook l\'affiche prêt à relire et à envoyer. Une fois envoyé, confirmez-le ici.';
-  }
-  _tolRendreEnvoi();
+/** Envoie les lignes retenues dans l'onglet Commandes ; refaire l'ajout met les nombres à jour. */
+async function _tolCommander() {
+  const origine = `Calcul « ${Toles.nom.trim() || 'tôles'} »`, cle = `calcul:${Toles.id || ''}|`;
+  const lignes = [
+    ..._tolLignesCommande().filter(x => x.retenue && x.nb > 0).map(x => ({ famille: 'tole', type: x.type, epaisseur: Number(x.epaisseur), nuance: x.nuance, format: x.format, nb: x.nb, cle: cle + x.cle, origine })),
+    ..._tolLibresValides().map(x => ({ famille: 'autre', designation: x.designation.trim(), detail: x.format.trim(), nb: x.nb, cle: `${cle}libre|${x.designation.trim()}|${x.format.trim()}`, origine }))];
+  const n = await Commandes.ajouter(lignes), z = _tolEl('envoi');
+  z.hidden = false;
+  z.className = n ? 'cmd-info' : 'deb-erreur';
+  z.innerHTML = n ? `${n > 1 ? `${n} lignes sont` : 'La ligne est'} dans la commande. <button type="button" class="deb-lien" data-tol="voir-commande">Voir la commande</button>` : 'Ajout impossible : vérifiez la connexion puis réessayez.';
 }
 
-/** Copie le tableau seul, ou le mail entier, avec sa mise en forme. */
-async function _tolCopier(btn, mailEntier = false) {
-  const m = _tolMail(), html = mailEntier ? CommandeMail.html(m, '') : CommandeMail.tableau(m.colonnes, m.lignes);
-  const texte = mailEntier ? CommandeMail.texte(m) : [m.colonnes.map(c => c.titre), ...m.lignes].map(l => l.join('\t')).join('\n');
+/** Copie le tableau avec sa mise en forme. */
+async function _tolCopier(btn) {
+  const m = _tolTableauCommande(), html = CommandeMail.tableau(m.colonnes, m.lignes);
+  const texte = [m.colonnes.map(c => c.titre), ...m.lignes].map(l => l.join('\t')).join('\n');
   const dire = t => { const avant = btn.textContent; btn.textContent = t; setTimeout(() => { btn.textContent = avant; }, 2000); };
   try {
     if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([texte], { type: 'text/plain' }) })]);
@@ -356,7 +323,7 @@ async function _tolImprimer() {
   if (!w) { _tolMessage('Fenêtre bloquée : autorisez les pop-ups pour ce site.'); return; }
   // Logo intégré à la page : il est toujours là quand l'impression démarre
   const logo = await _tolLogo().then(b => `data:image/png;base64,${b}`, () => '');
-  const m = _tolMail(), { lignes: res } = _tolCalcul();
+  const m = _tolTableauCommande(), { lignes: res } = _tolCalcul();
   const utiles = Toles.lignes.map((l, i) => ({ l, r: res[i] })).filter(x => x.r.kg), nb = (v, d) => v ? _tolNb(v, d) : '';
   const ep = l => `${String(l.epaisseur).replace('.', ',')} mm`;
   const besoins = CommandeMail.tableau([{ titre: 'Épaisseur', gras: true }, { titre: 'Tôle' }, ...Toles.chantiers.map(c => ({ titre: `${c} (kg)`, droite: true })), { titre: 'Besoin', droite: true, vert: true }, { titre: 'En stock', droite: true, vert: true }, { titre: 'Commander', droite: true, vert: true, gras: true }],
@@ -391,8 +358,7 @@ function _tolAttacher() {
       l.besoins[Toles.chantiers[d.chantier]] = Toles.unite === 'kg' ? v : v * l.epaisseur * CalculsToles.DENSITE;
       _tolModifie();
       _tolMajResultats();
-    } else if (t.id === 'tol-remarque') { Toles.commande.remarque = t.value; _tolModifie(); _tolMajMail(); }
-    else if (t.closest('#tol-commande')) {
+    } else if (t.closest('#tol-commande')) {
       const tr = t.closest('tr'), x = Toles.commande.libres[tr.dataset.libre];
       if ('nombre' in d) {
         const nb = Math.round(nombre(t.value));
@@ -407,7 +373,7 @@ function _tolAttacher() {
       else if ('format' in d) x.format = t.value;
       else return;
       _tolModifie();
-      _tolMajMail();
+      _tolMajTotaux();
     }
   });
   p.addEventListener('change', e => {
@@ -430,13 +396,12 @@ function _tolAttacher() {
     } else if (t.id === 'tol-unite') { Toles.unite = t.value; _tolModifie(); _tolRendreTable(); }
     else if (t.id === 'tol-chutes') { Toles.chutes = t.checked; _tolModifie(); _tolMajResultats(); }
     else if (t.id === 'tol-chantier') _tolAjouterChantier(t.value === 'autre' ? prompt('Nom du chantier') : t.value);
-    else if (t.id === 'tol-livraison' || t.id === 'tol-lieu') { Toles.commande[t.id.slice(4)] = t.value; _tolModifie(); _tolMajMail(); }
     else if ('retenir' in d) {
       const cle = t.closest('tr').dataset.cle;
       Toles.commande.exclues = t.checked ? Toles.commande.exclues.filter(x => x !== cle) : [...Toles.commande.exclues, cle];
       t.closest('tr').classList.toggle('tol-off', !t.checked);
       _tolModifie();
-      _tolMajMail();
+      _tolMajTotaux();
     }
   });
   p.addEventListener('click', async e => {
@@ -463,16 +428,10 @@ function _tolAttacher() {
         Toles.liste = Toles.liste.filter(r => r.id !== Toles.id);
         _tolOuvrir(null);
         break;
-      case 'envoyer':    b.disabled = true; await _tolEnvoyer(); b.disabled = false; break;
-      case 'texte':      _tolMailto(); break;
+      case 'commander':  b.disabled = true; await _tolCommander(); b.disabled = false; break;
+      case 'voir-commande': document.getElementById('onglet-commandes').click(); break;
       case 'copier':     _tolCopier(b); break;
-      case 'copier-mail': _tolCopier(b, true); break;
       case 'imprimer':   _tolImprimer(); break;
-      case 'pas-envoye': Toles.envoi = ''; _tolRendreEnvoi(); break;
-      case 'envoye':
-        b.disabled = true;
-        if (await _tolEnregistrer({ demandee_le: new Date().toISOString(), demandee_par: Auth.getSession()?.nomComplet || '' })) { Toles.envoi = ''; _tolRendreEnvoi(); }
-        b.disabled = false;
     }
   });
 }

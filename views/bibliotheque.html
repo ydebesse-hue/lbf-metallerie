@@ -354,14 +354,8 @@ body {
 .tol-liste th { padding:7px 8px; border-bottom:2px solid #ccc; color:#666; font-size:12px; text-align:left; } .tol-liste td { padding:7px 8px; border-bottom:1px solid #e5e5e5; }
 .tol-cmd th { border:0; background:#1e1e23; color:#fff; } .tol-cmd input[type=checkbox] { display:block; width:22px; height:22px; accent-color:#d2232a; }
 .tol-cmd td:first-child { width:42px; } .tol-cmd td:has(> [data-nombre]) { width:100px; } .tol-cmd input.tol-texte { text-align:left; } .tol-off td:not(:first-child) { opacity:.45; }
-.tol-deux { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,650px); gap:18px; margin-top:16px; align-items:start; }
-.tol-moitie { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; }
-#tol-mail { padding:12px 14px; border:1px solid #ccc; border-radius:6px; } #tol-mail > p { padding:4px 0; border-bottom:1px solid #e5e5e5; font-size:14px; overflow-wrap:anywhere; } #tol-mail small { color:#666; }
-.tol-corps { margin-top:12px; overflow-x:auto; }
 #tol-envoi { margin-top:14px; padding:12px 14px; border:2px solid #2c5f34; border-radius:6px; font-size:14px; }
-.tol-secours { margin-top:12px; line-height:2.2; } .tol-secours .deb-lien { margin:0; padding:0 6px; }
-@media (max-width:1050px) { .tol-deux { grid-template-columns:minmax(0,1fr); } }
-@media (max-width:760px) {
+@media (max-width:1050px) { @media (max-width:760px) {
   #panel-calcul-toles { padding:12px 12px 40px; } #panel-calcul-toles .calc-bloc { padding:14px 12px; }
   .tol-grille { grid-template-columns:repeat(2,minmax(0,1fr)); } .tol-reglages .fr { width:calc(50% - 9px); }
   .tol-large { display:none; } .tol-cmd, .tol-cmd input:not([type=checkbox]) { font-size:13px; } .tol-cmd th, .tol-cmd td { padding:7px 3px; } .tol-cmd td:first-child { width:28px; } .tol-cmd td:has(> [data-nombre]) { width:46px; } .tol-cmd td button { padding:4px; }
@@ -374,6 +368,27 @@ body {
   #tol-table .tol-r { grid-column:span 2; padding:6px 0 0; border-top:1px solid #e5e5e5; white-space:normal; } .tol-aucun, #tol-table tfoot td:last-child { display:none; }
   #tol-table .tol-x, #tol-table tfoot td:first-child { grid-column:1/-1; } .tol-x button { padding:0; font-size:0; } .tol-x button::after { content:"Retirer cette épaisseur"; font-size:14px; text-decoration:underline; }
 }
+/* ── Commandes ── */
+#panel-commandes { padding-bottom:40px; } .sub-tab[hidden] { display:none; }
+.cmd { max-width:680px; margin:0 auto; font:14px/1.4 Tahoma,sans-serif; }
+.cmd h3 { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:22px 2px 8px; font:bold 18px Tahoma,sans-serif; } .cmd h3 small { font-size:13px; font-weight:normal; color:#5a5a5a; } .cmd h4 { margin:12px 2px 6px; color:#5a5a5a; font-size:14px; }
+.cmd-grand { display:block; width:100%; min-height:52px; margin-top:10px; border-radius:8px; font-size:16px; } .cmd .btn:disabled { opacity:.45; cursor:default; }
+.cmd-lien { min-height:44px; padding:0; border:0; background:none; color:#a3161c; font:15px Tahoma,sans-serif; text-decoration:underline; cursor:pointer; } .cmd-lien + h3 { margin-top:6px; }
+.cmd-ligne, .cmd-recu { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; min-height:60px; margin-bottom:8px; padding:9px 10px 9px 14px; border:1px solid #d0d0d0; border-radius:8px; background:#fff; color:#222; font:14px/1.4 Tahoma,sans-serif; text-align:left; }
+button.cmd-ligne, .cmd-nom { cursor:pointer; } .cmd-ligne > div:first-child, .cmd-nom { flex:1; min-width:0; overflow-wrap:anywhere; } .cmd-ligne strong, .cmd-recu strong { display:block; font-size:16px; } .cmd-ligne small, .cmd-recu small { display:block; font-size:13px; color:#5a5a5a; } .cmd-ligne small.bas { color:#c01d24; } .cmd-ligne > b { font-size:19px; }
+.cmd-ligne .btn { min-height:44px; border:1px solid #c4c4c4; border-radius:8px; background:#fff; } .cmd-nom { min-height:44px; padding:0; border:0; background:none; color:#222; font:14px/1.4 Tahoma,sans-serif; text-align:left; }
+.cmd-nb { display:flex; align-items:center; } .cmd-nb button { width:42px; height:44px; border:1px solid #c4c4c4; border-radius:8px; background:#fff; color:#222; font:bold 18px Tahoma,sans-serif; cursor:pointer; } .cmd-nb input { width:46px; height:44px; border:0; background:none; text-align:center; font:bold 17px Tahoma,sans-serif; }
+.cmd-recu { flex-wrap:wrap; } .cmd-recu > strong, .cmd-recu > small { flex:1 1 100%; } .cmd-recu label { flex:1 1 110px; }
+.cmd-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:14px; border:1px solid #d0d0d0; border-radius:8px; background:#fff; } .cmd-form .large { grid-column:1/-1; }
+.cmd-form label, .cmd-recu label { display:grid; gap:4px; min-width:0; color:#5a5a5a; font-size:13px; } .cmd-form :is(input,select,textarea), .cmd-recu :is(input,select) { width:100%; min-height:46px; padding:8px 10px; border:1px solid #bbb; border-radius:8px; background:#fff; color:#222; font:16px Tahoma,sans-serif; }
+.cmd-choix { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-bottom:10px; } .cmd-choix button { min-height:46px; padding:0; border:1px solid #c4c4c4; border-radius:8px; background:#fff; color:#222; font:bold 14px Tahoma,sans-serif; cursor:pointer; } .cmd-choix [aria-pressed=true] { background:var(--noir); border-color:var(--noir); color:#fff; }
+.cmd-etat { flex:none; padding:3px 9px; border-radius:4px; background:#fff3cd; color:#6d5000; font-size:13px; font-weight:bold; } .cmd-etat.recue { background:#eaf3eb; color:#234a28; }
+.cmd-info { margin:10px 0; padding:11px 14px; border:1px solid #2d5f32; border-radius:8px; background:#eaf3eb; color:#234a28; } .cmd-vide { padding:16px; border:1px dashed #aaa; border-radius:8px; background:#fff; color:#5a5a5a; text-align:center; } .cmd-aide { margin:8px 2px; color:#5a5a5a; font-size:14px; }
+.cmd-deux { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; } .cmd-deux .btn { min-height:46px; border-radius:8px; }
+.cmd-mail { padding:12px 14px; border:1px solid #bbb; border-radius:8px; background:#fff; } .cmd-mail > p { padding:4px 0; border-bottom:1px solid #e5e5e5; overflow-wrap:anywhere; } .cmd-mail > p small { color:#5a5a5a; } .cmd-mail > div { margin-top:12px; overflow-x:auto; }
+@media (max-width:700px) { #panel-commandes { padding:14px 12px 30px; }
+  /* Aperçu seulement : le mail garde ses largeurs */
+  .cmd-mail table { width:100%!important; } .cmd-mail td { width:auto!important; padding:5px 4px!important; letter-spacing:0!important; } .cmd-mail img { height:22px; } }
 /* ── Bibliothèque ── */
 .bib-chercher { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; }
 .bib-chercher input[type=search] { min-height:48px; padding:0 14px; border:1px solid #bbb; border-radius:6px; background:#fff; font:18px Arial,sans-serif; }
@@ -449,9 +464,10 @@ body {
      SOUS-ONGLETS
 ══════════════════════ -->
 <div class="sub-tabs">
-  <button class="sub-tab active" onclick="switchOnglet('profils',this)">Bibliothèque</button>
-  <button class="sub-tab" onclick="switchOnglet('calcul-toles',this)">Calcul tôles</button>
+  <button class="sub-tab" id="onglet-commandes" onclick="switchOnglet('commandes',this)" hidden>Commandes</button>
   <button class="sub-tab" id="onglet-debit" onclick="switchOnglet('debit',this)">Débit de barres</button>
+  <button class="sub-tab" onclick="switchOnglet('calcul-toles',this)">Calcul tôles</button>
+  <button class="sub-tab active" onclick="switchOnglet('profils',this)">Bibliothèque</button>
   <button class="sub-tab" onclick="switchOnglet('memo-galva',this)">Mémo galva</button>
 </div>
 
@@ -545,6 +561,8 @@ body {
   <div id="deb-resultat" aria-live="polite"></div>
 </div>
 
+<div id="panel-commandes" class="calc-wrap" style="display:none"></div>
+
 <div id="panel-calcul-toles" class="calc-wrap" style="display:none">
   <div class="calc-bloc" id="tol-fichier" hidden>
     <h3>Le calcul</h3>
@@ -587,25 +605,15 @@ body {
   <div class="calc-bloc"><h3>À prendre en stock</h3><div id="tol-prendre"></div></div>
   <div class="calc-bloc">
     <h3>Commande</h3>
-    <p class="calc-aide">Remplie d'après le tableau des besoins. Corrigez un nombre, décochez une ligne ou ajoutez-en une.</p>
+    <p class="calc-aide">Remplie d'après le tableau des besoins. Corrigez un nombre, décochez une ligne ou ajoutez-en une, puis envoyez le tout dans l'onglet Commandes.</p>
     <div class="tol-cadre" id="tol-commande"></div>
     <div class="deb-actions"><button type="button" class="btn btn-gris" data-tol="libre">+ Ligne libre</button></div>
-    <div class="tol-deux">
-      <div>
-        <div class="tol-moitie">
-          <div class="fr"><label for="tol-livraison">Livraison souhaitée</label><input type="date" id="tol-livraison"></div>
-          <div class="fr"><label for="tol-lieu">Lieu de livraison</label><select id="tol-lieu"><option>Atelier</option><option>Chantier</option></select></div>
-        </div>
-        <div class="fr"><label for="tol-remarque">Remarque pour les achats</label><textarea id="tol-remarque" rows="3" placeholder="Facultatif"></textarea></div>
-      </div>
-      <div id="tol-mail"></div>
-    </div>
     <div class="deb-actions">
-      <button type="button" class="btn btn-rouge" id="tol-envoyer" data-tol="envoyer">Envoyer au service achat</button>
+      <button type="button" class="btn btn-rouge" id="tol-envoyer" data-tol="commander">Ajouter à la commande</button>
       <button type="button" class="btn btn-gris" id="tol-imprimer" data-tol="imprimer">Imprimer ou PDF</button>
       <button type="button" class="btn btn-gris" id="tol-copier" data-tol="copier">Copier le tableau</button>
     </div>
-    <div id="tol-envoi" role="status" hidden></div>
+    <p id="tol-envoi" role="status" hidden></p>
   </div>
 </div>
 
@@ -684,9 +692,11 @@ body {
 <script src="../js/bibliotheque.js?v=20261226"></script>
 <script src="../js/calculs-stock.js?v=20261223"></script>
 <script src="../js/calculs-toles.js?v=20261227"></script>
-<script src="../js/commande-mail.js?v=20261228"></script>
-<script src="../js/calcul-toles.js?v=20261228"></script>
-<script src="../js/debit.js?v=20261226"></script>
+<script src="../js/commande-mail.js?v=20261240"></script>
+<script src="../js/calculs-commandes.js?v=20261240"></script>
+<script src="../js/commandes.js?v=20261240"></script>
+<script src="../js/calcul-toles.js?v=20261240"></script>
+<script src="../js/debit.js?v=20261240"></script>
 <script>
 /* ══════════════════════════════════════════════
    INITIALISATION DE LA PAGE
@@ -725,7 +735,10 @@ function biblioSetHeaderProfil(profil) {
 
   // Initialisation du module
   // Lien direct vers un débit (rappel de l'accueil du stock)
+  const ongletCommandes = document.getElementById('onglet-commandes');
+  ongletCommandes.hidden = !Commandes.peutCommander();
   if (new URLSearchParams(window.location.search).has('debit')) switchOnglet('debit', document.getElementById('onglet-debit'));
+  else if (!ongletCommandes.hidden) switchOnglet('commandes', ongletCommandes);
   await biblioInit();
 })();
 
@@ -737,6 +750,7 @@ function switchOnglet(onglet, btn) {
   btn.classList.add('active');
 
   const panels = {
+    commandes:    document.getElementById('panel-commandes'),
     profils:      document.getElementById('panel-profils'),
     'calcul-toles': document.getElementById('panel-calcul-toles'),
     debit:        document.getElementById('panel-debit'),
@@ -746,7 +760,10 @@ function switchOnglet(onglet, btn) {
     if (el) el.style.display = key === onglet ? '' : 'none';
   });
 
-  if (onglet === 'calcul-toles') {
+  if (onglet === 'commandes') {
+    document.title = 'Commandes — LBF';
+    Commandes.init();
+  } else if (onglet === 'calcul-toles') {
     document.title = 'Calcul tôles — LBF';
     calcInit();
   } else if (onglet === 'debit') {
