@@ -59,14 +59,20 @@ test('les poids sont en kg sous la tonne, en tonnes au-delà', () => {
   assert.equal(C.formatPoids(0), '—');
 });
 
-test('sortie groupée : contrôle du stock cumulé et des chutes', () => {
-  const t = { id: 'T0001', quantite: 3, largeur_mm: 1000, longueur_mm: 2000 };
-  assert.match(C.verifierSorties([]), /au moins une/);
-  assert.match(C.verifierSorties([{ tole: null, qte: 1 }]), /Choisissez/);
-  assert.match(C.verifierSorties([{ tole: t, qte: 2 }, { tole: t, qte: 2 }]), /4 demandées, 3 en stock/);
-  assert.match(C.verifierSorties([{ tole: t, qte: 1, chute: true, chute_largeur: NaN, chute_longueur: 5 }]), /dimensions/);
-  assert.match(C.verifierSorties([{ tole: t, qte: 1, chute: true, chute_largeur: 1200, chute_longueur: 5 }]), /dépasse/);
-  assert.equal(C.verifierSorties([{ tole: t, qte: 1 }, { tole: t, qte: 2, chute: true, chute_largeur: 500, chute_longueur: 500 }]), null);
+test('sortie : contrôle des longueurs, des nombres, des chutes et des affectations', () => {
+  const barre = { type: 'barre', nom: 'IPE 200 (P0001)', qte: 2.5, e: { longueur_m: 6 } }, v = (l, ch = 'Yutz') => C.verifierPanier([].concat(l), ch);
+  const tole = { type: 'tole', nom: '3 mm (T0001)', qte: 2, e: { quantite: 3, largeur_mm: 1000, longueur_mm: 2000 } };
+  assert.match(v([]), /au moins un/);
+  assert.match(v(barre, ''), /chantier/);
+  assert.equal(v([barre, { ...barre, qte: 6 }, tole, { type: 'conso', nom: 'Buse', qte: 1, e: { qte: 1 } }]), null);
+  assert.match(v({ ...barre, qte: 2500 }), /mesure 6 m.*en mètres/);
+  assert.match(v({ ...barre, qte: NaN }), /longueur utilisée/);
+  assert.match(v({ ...barre, affecte: 'Laxou' }), /affecté à Laxou/);
+  assert.equal(v({ ...barre, affecte: 'Yutz' }), null);
+  assert.match(v({ ...tole, qte: 4 }), /4 à sortir, 3 en stock/);
+  assert.match(v({ ...tole, qte: 1.5 }), /entier/);
+  assert.match(v({ ...tole, chute: true, largeur: NaN, longueur: 5 }), /dimensions/);
+  assert.match(v({ ...tole, chute: true, largeur: 1200, longueur: 5 }), /dépasse/);
 });
 
 test('zone : Rack 1 ne contient pas Rack 10, et l\'allée A pas AA', () => {
