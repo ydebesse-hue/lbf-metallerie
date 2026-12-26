@@ -106,20 +106,23 @@
     });
   }
 
-  /** Contrôle une sortie groupée. Retourne le premier problème en clair, ou null. */
-  function verifierSorties(lignes) {
-    if (!lignes.length) return 'Ajoutez au moins une tôle.';
-    const demande = new Map();
+  /** Contrôle une sortie : { type, e, nom, qte, affecte, chute, largeur, longueur }. Retourne le premier problème en clair, ou null. */
+  function verifierPanier(lignes, chantier, libelle = x => x) {
+    if (!lignes.length) return 'Choisissez au moins un article.';
+    if (!chantier) return 'Choisissez le chantier.';
     for (const l of lignes) {
-      if (!l.tole) return 'Choisissez une tôle sur chaque ligne.';
-      if (!(l.qte > 0)) return `${l.tole.id} : quantité invalide.`;
-      const total = (demande.get(l.tole.id) || 0) + l.qte;
-      if (total > l.tole.quantite) return `${l.tole.id} : ${total} demandées, ${l.tole.quantite} en stock.`;
-      demande.set(l.tole.id, total);
+      if (l.affecte && l.affecte !== chantier) return `${l.nom} est affecté à ${libelle(l.affecte)}. Choisissez ce chantier ou retirez l'article.`;
+      if (!(l.qte > 0)) return `${l.nom} : indiquez ${l.type === 'barre' ? 'la longueur utilisée' : 'le nombre'}.`;
+      if (l.type === 'barre') {
+        if (l.qte > l.e.longueur_m + 0.0005) return `${l.nom} mesure ${l.e.longueur_m.toLocaleString('fr-FR')} m : la longueur utilisée se saisit en mètres.`;
+        continue;
+      }
+      const stock = l.type === 'tole' ? l.e.quantite : l.e.qte;
+      if (!Number.isInteger(l.qte)) return `${l.nom} : le nombre doit être entier.`;
+      if (l.qte > stock) return `${l.nom} : ${l.qte} à sortir, ${stock} en stock.`;
       if (l.chute) {
-        if (!(l.chute_largeur > 0) || !(l.chute_longueur > 0)) return `${l.tole.id} : indiquez les dimensions de la chute.`;
-        if (l.chute_largeur > l.tole.largeur_mm || l.chute_longueur > l.tole.longueur_mm)
-          return `${l.tole.id} : la chute dépasse la tôle (${l.tole.largeur_mm}×${l.tole.longueur_mm} mm).`;
+        if (!(l.largeur > 0) || !(l.longueur > 0)) return `${l.nom} : indiquez les dimensions de la chute.`;
+        if (l.largeur > l.e.largeur_mm || l.longueur > l.e.longueur_mm) return `${l.nom} : la chute dépasse la tôle (${l.e.largeur_mm}×${l.e.longueur_mm} mm).`;
       }
     }
     return null;
@@ -168,7 +171,7 @@
     };
   }
 
-  const api = { dateLocale, bornesPeriode, formatPoids, prochainsIds, regrouperSorties, verifierSorties, lireEmplacement, dansZone, comparerEmplacements, tolesSousSeuil, chercher, lieuxDuRack, debitsARappeler };
+  const api = { dateLocale, bornesPeriode, formatPoids, prochainsIds, regrouperSorties, verifierPanier, lireEmplacement, dansZone, comparerEmplacements, tolesSousSeuil, chercher, lieuxDuRack, debitsARappeler };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.CalculsStock = api;
 })(typeof window !== 'undefined' ? window : globalThis);
