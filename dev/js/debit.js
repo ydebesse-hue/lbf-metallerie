@@ -539,6 +539,15 @@ function _debAttacher() {
       return _debOperation('liberer_debit', {}, b);
     }
     else if (d.action === 'valider')   Debit.validation = true;
+    else if (d.action === 'commander') {
+      b.disabled = true;
+      return Commandes.ajouter(CalculsCommandes.lignesDebit(Debit.fiche)).then(n => {
+        b.disabled = false;
+        const z = _debEl('commande');
+        if (z) z.innerHTML = n ? 'Ajouté. <button type="button" class="deb-lien" data-action="voir-commande">Voir la commande</button>' : 'Ajout impossible : vérifiez la connexion.';
+      });
+    }
+    else if (d.action === 'voir-commande') return document.getElementById('onglet-commandes').click();
     else if (d.action === 'annuler')   Debit.validation = false;
     else if (d.action === 'confirmer') {
       const lieux = [...res.querySelectorAll('[data-lieu]')];
@@ -787,7 +796,9 @@ function _debHtmlAchat(r) {
       ? `<table class="deb-liste"><thead><tr><th>Barres</th><th class="n">Longueur</th><th class="n">Poids</th></tr></thead><tbody>${[...parLongueur].map(([l, n]) =>
         `<tr><td><strong>${n}</strong></td><td class="n">${_debMm(l)} mm</td><td class="n">${poids(l * n)}</td></tr>`).join('')}</tbody></table>`
       : '<p class="deb-vide">Le stock suffit pour cette section.</p>');
-  }).join('') + (total ? `<p class="deb-vide"><strong>Total à commander : ${_debKg(total)}</strong></p>` : '');
+  }).join('') + (total ? `<p class="deb-vide"><strong>Total à commander : ${_debKg(total)}</strong></p>` : '')
+    + (!_debPeutEditer() || !r.sections.some(g => g.barres.some(b => !b.id)) ? '' : Debit.etat === 'simulation' ? '<p class="calc-aide">Réservez ou figez le plan pour pouvoir ajouter ces barres à la commande.</p>'
+      : Debit.etat === 'reserve' ? '<div class="deb-actions"><button type="button" class="btn btn-rouge" data-action="commander">Ajouter à la commande</button><span id="deb-commande" role="status"></span></div>' : '');
 }
 
 function _debHtmlPlan(r) {

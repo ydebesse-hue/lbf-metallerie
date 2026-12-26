@@ -30,16 +30,18 @@
         return `<tr>${l.map((v, k) => `<td bgcolor="${fond}" style="background:${fond};${POLICE}font-size:9pt;color:${NAVY};padding:4px 6px;border-bottom:1px solid #e3e5ea;vertical-align:top;mso-line-height-rule:exactly;line-height:13px;text-align:${aligne(colonnes[k])}${colonnes[k].gras ? ';font-weight:bold' : ''}">${esc(v)}</td>`).join('')}</tr>`; }).join('')}</table>`;
   }
 
-  /** Corps du mail. m : { libelle, intro, colonnes, lignes, total, signature } ; logo : adresse de l'image. */
+  const _sections = m => m.sections || [{ colonnes: m.colonnes, lignes: m.lignes }];
+
+  /** Corps du mail. m : { libelle, intro, sections: [{ titre, colonnes, lignes }] ou colonnes et lignes, total, signature } ; logo : adresse de l'image. */
   function html(m, logo = 'cid:logo_lbf') {
     const p = `${POLICE}font-size:10pt;color:${NAVY};margin:14px 0 14px 0`;
-    return `<div style="${POLICE}font-size:10pt;color:${NAVY}">${bandeau(m.libelle, logo)}<p style="${p}">${esc(m.intro)}</p>${tableau(m.colonnes, m.lignes)}`
+    return `<div style="${POLICE}font-size:10pt;color:${NAVY}">${bandeau(m.libelle, logo)}<p style="${p}">${esc(m.intro)}</p>${_sections(m).map(s => (s.titre ? `<p style="${POLICE}font-size:10pt;font-weight:bold;color:${NAVY};margin:14px 0 2px 0">${esc(s.titre)}</p>` : '') + tableau(s.colonnes, s.lignes)).join('')}`
       + `<p style="${POLICE}font-size:8.5pt;color:#7a8199;margin:0 0 16px 0">${esc(m.total)}</p><p style="${p}">Cordialement,${m.signature ? `<br>${esc(m.signature)}` : ''}</p></div>`;
   }
 
   /** Version texte, pour le téléphone ou une messagerie sans mise en forme. */
   function texte(m) {
-    return `${m.intro}\n\n${m.colonnes.map(c => c.titre).join(' | ')}\n${m.lignes.map(l => l.filter(v => v !== '').join(' | ')).join('\n')}\n\n${m.total}\n\nCordialement,${m.signature ? `\n${m.signature}` : ''}`;
+    return `${m.intro}\n\n${_sections(m).map(s => `${s.titre ? `${s.titre.toUpperCase()}\n` : ''}${s.colonnes.map(c => c.titre).join(' | ')}\n${s.lignes.map(l => l.filter(v => v !== '').join(' | ')).join('\n')}`).join('\n\n')}\n\n${m.total ? `${m.total}\n\n` : ''}Cordialement,${m.signature ? `\n${m.signature}` : ''}`;
   }
 
   function _base64(chaine) {
@@ -73,7 +75,7 @@
   }
 
   function mailto({ a, objet, texte: t }) {
-    return `mailto:${encodeURIComponent(a || '').replace(/%40/g, '@').replace(/%3B|%2C/g, ',')}?subject=${encodeURIComponent(objet)}&body=${encodeURIComponent(t.replace(/\n/g, '\r\n'))}`;
+    return `mailto:${encodeURIComponent(a || '').replace(/%40/g, '@').replace(/%3B|%2C/g, ',')}?subject=${encodeURIComponent(objet)}${t ? `&body=${encodeURIComponent(t.replace(/\n/g, '\r\n'))}` : ''}`;
   }
 
   const api = { html, texte, eml, mailto, tableau, bandeau };
